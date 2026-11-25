@@ -5,9 +5,18 @@ import { useEffect, useMemo, useState } from 'react';
 import AppShell from '@/components/app-shell';
 import Modal from '@/components/modal';
 import { api, fmtDate } from '@/lib/api';
-import { adSpendGstNotice, dailySpend, formatMarketingMetrics, marketingCurrency, marketingImageUrls, marketingReportCsv, type MarketingActivity, type UploadedMarketingImage } from '@/lib/marketing-performance';
+import { adSpendGstNotice, campaignDays, formatMarketingMetrics, marketingCurrency, marketingImageUrls, marketingPeriodSpend, marketingReportCsv, type MarketingActivity, type UploadedMarketingImage } from '@/lib/marketing-performance';
 import { useUserRole } from '@/lib/use-user-role';
 import { BarChart3, ChevronLeft, ChevronRight, Download, ImagePlus, Plus, Printer, Trash2, UploadCloud } from 'lucide-react';
+
+const spendPeriods = [
+  ['month', 'Monthly'],
+  ['7', 'Last 7 days'],
+  ['14', 'Last 14 days'],
+  ['30', 'Last 30 days'],
+  ['90', 'Last 90 days'],
+  ['365', 'Last 365 days'],
+];
 
 const platforms = [
   ['META', 'Meta Ads'],
@@ -32,7 +41,8 @@ const blank = (clientId = '') => ({
   creativeName: '',
   platform: 'META',
   uploadedAt: toLocalDateTime(new Date().toISOString()),
-  spendRupees: '0',
+  spend: '0',
+  spendBasis: 'total' as 'total' | 'daily',
   location: '',
   showDailySpendToClient: true,
   totalImpressions: '',
@@ -68,10 +78,18 @@ export default function MarketingPerformance() {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('');
   const [view, setView] = useState<'month' | 'list'>('month');
+  const [spendPeriod, setSpendPeriod] = useState('month');
+  const [expandedDays, setExpandedDays] = useState<Set<string>>(() => new Set());
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<MarketingActivity | null>(null);
   const [selected, setSelected] = useState<MarketingActivity | null>(null);
   const [form, setForm] = useState(() => blank());
+  const runDays = campaignDays(form.uploadedAt, form.takenDownAt, new Date());
+  const calculatedSpend = form.spend !== '' && runDays > 0
+    ? (form.spendBasis === 'daily' ? Number(form.spend) * runDays : Number(form.spend) / runDays).toFixed(2)
+    : '';
+  const totalInput = form.spendBasis === 'total' ? form.spend : calculatedSpend;
+  const dailyInput = form.spendBasis === 'daily' ? form.spend : calculatedSpend;
   const [reportBusy, setReportBusy] = useState(false);
   const now = new Date();
   const [pendingImages, setPendingImages] = useState<PendingImage[]>([]);
@@ -84,7 +102,14 @@ export default function MarketingPerformance() {
   const cells = Array.from({ length: offset + days > 35 ? 42 : 35 }, (_, index) => index - offset + 1);
 
   const clientQuery = canManage && filter ? '&clientId=' + encodeURIComponent(filter) : '';
-  const activitiesPath = '/marketing-performance?month=' + month + clientQuery;
+  const monthly = spendPeriod === 'month';
+  const from = monthly ? first : new Date(now.getFullYear(), now.getMonth(), now.getDate() - Number(spendPeriod) + 1);
+  const until = monthly
+    ? new Date(date.getFullYear(), date.getMonth() + 1, 1)
+    : new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const activitiesPath = '/marketing-performance?start=' + encodeURIComponent(from.toISOString())
+    + '&end=' + encodeURIComponent(until.toISOString()) + clientQuery;
+  const periodSpend = (item: MarketingActivity) => marketingPeriodSpend(item, from, until, now);
 
   async function load(signal?: AbortSignal) {
     setLoading(true);
@@ -117,10 +142,7 @@ export default function MarketingPerformance() {
     return () => controller.abort();
   }, [canManage]);
 
-  const totalSpend = useMemo(
-    () => items.reduce((total, item) => total + Number(item.spendRupees || 0), 0),
-    [items],
-  );
+  const totalSpend = items.reduce((total, item) => total + periodSpend(item), 0);
 
   const activeCount = useMemo(() => {
     const now = Date.now();
@@ -153,7 +175,8 @@ export default function MarketingPerformance() {
       creativeName: item.creativeName,
       platform: item.platform || 'META',
       uploadedAt: toLocalDateTime(item.uploadedAt),
-      spendRupees: String(item.spendRupees ?? 0),
+      spend: String(item.spendRupees ?? 0),
+      spendBasis: 'total',
       location: item.location ?? '',
       showDailySpendToClient: item.showDailySpendToClient !== false,
       totalImpressions: String(item.totalImpressions ?? ''),
@@ -214,6 +237,10 @@ export default function MarketingPerformance() {
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (form.spendBasis === 'daily' && runDays === 0) {
+      setError('Enter a campaign date range with at least one day to calculate total spend.');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
@@ -240,7 +267,7 @@ export default function MarketingPerformance() {
         creativeName: form.creativeName.trim(),
         platform: form.platform,
         uploadedAt: toIso(form.uploadedAt),
-        spendRupees: Number(form.spendRupees),
+        spendRupees: Number(totalInput),
         location: form.location.trim() || null,
         showDailySpendToClient: form.showDailySpendToClient,
         totalImpressions: optionalNumber(form.totalImpressions),
@@ -304,11 +331,11 @@ export default function MarketingPerformance() {
     setError('');
     try {
       const reportItems = await api<MarketingActivity[]>(activitiesPath);
-      const csv = marketingReportCsv(reportItems, new Date(), canManage);
+      const csv = marketingReportCsv(reportItems, now, canManage, periodSpend);
       const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }));
       const link = document.createElement('a');
       link.href = url;
-      link.download = 'ad-performance-' + month + '.csv';
+      link.download = 'ad-performance-' + (monthly ? month : spendPeriod + '-days-' + dateKey(now)) + '.csv';
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (cause) {
@@ -330,6 +357,9 @@ export default function MarketingPerformance() {
           <p className="text-sm text-slate-500 mt-1">Track creative uploads, spend and takedown dates.</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <select aria-label="Filter ad spend by period" className="field !w-auto !py-2" value={spendPeriod} onChange={event => setSpendPeriod(event.target.value)}>
+            {spendPeriods.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
           <button type="button" className="btn btn-light" disabled={reportBusy} onClick={downloadReport}><Download size={15}/> {reportBusy ? 'Downloading…' : 'Download report (CSV)'}</button>
           <button className="btn btn-light" onClick={() => window.print()}><Printer size={15}/> Download PDF</button>
           {canManage && <button className="btn btn-primary" onClick={startCreate}><Plus size={16}/> Add creative</button>}
@@ -337,7 +367,7 @@ export default function MarketingPerformance() {
       </div>
 
       <div className="grid sm:grid-cols-3 gap-3 mb-5">
-        <div className="panel p-4"><div className="text-xs font-bold text-slate-500">Visible ad spend</div><div className="text-2xl font-extrabold mt-2">{marketingCurrency.format(totalSpend)}</div></div>
+        <div className="panel p-4"><div className="text-xs font-bold text-slate-500">Estimated ad spend</div><div className="text-2xl font-extrabold mt-2">{loading || error ? '\u2014' : marketingCurrency.format(totalSpend)}</div><div className="text-xs text-slate-500 mt-1">{dateKey(from)} to {dateKey(new Date(until.getFullYear(), until.getMonth(), until.getDate() - 1))}</div></div>
         <div className="panel p-4"><div className="text-xs font-bold text-slate-500">Currently active</div><div className="text-2xl font-extrabold mt-2">{activeCount}</div></div>
         <div className="panel p-4"><div className="text-xs font-bold text-slate-500">Creatives in this period</div><div className="text-2xl font-extrabold mt-2">{items.length}</div></div>
       </div>
@@ -350,60 +380,75 @@ export default function MarketingPerformance() {
 
       <section className="panel p-4 calendar-export-panel">
         <div className="flex flex-wrap justify-between items-center gap-3 mb-4 calendar-toolbar">
-          <div className="calendar-month-controls flex items-center gap-3">
+          {monthly && <div className="calendar-month-controls flex items-center gap-3">
             <button aria-label="Previous month" className="btn btn-light !p-2" onClick={() => setDate(new Date(date.getFullYear(), date.getMonth() - 1, 1))}><ChevronLeft size={17}/></button>
             <h2 className="text-xl font-extrabold min-w-40">{monthLabel}</h2>
             <button aria-label="Next month" className="btn btn-light !p-2" onClick={() => setDate(new Date(date.getFullYear(), date.getMonth() + 1, 1))}><ChevronRight size={17}/></button>
             <button className="text-xs font-bold text-brand ml-1" onClick={() => setDate(new Date())}>Today</button>
-          </div>
+          </div>}
           <div className="flex flex-wrap gap-2">
             {canManage && <select aria-label="Filter by client" className="field !w-auto !py-2 text-xs" value={filter} onChange={event => setFilter(event.target.value)}>
               <option value="">All clients</option>
               {clients.map(client => <option key={client.id} value={client.id}>{client.name}</option>)}
             </select>}
-            <select aria-label="Calendar view" className="field !w-auto !py-2 text-xs" value={view} onChange={event => setView(event.target.value as 'month' | 'list')}>
+            {monthly && <select aria-label="Calendar view" className="field !w-auto !py-2 text-xs" value={view} onChange={event => setView(event.target.value as 'month' | 'list')}>
               <option value="month">Calendar</option>
               <option value="list">List</option>
-            </select>
+            </select>}
           </div>
         </div>
 
-        {view === 'month' ? <>
+        {monthly && view === 'month' ? <>
           <div className="calendar-scroll" role="region" aria-label="Monthly calendar" tabIndex={0}><div className="calendar-weekdays grid grid-cols-7 text-center text-[10px] uppercase tracking-widest font-extrabold text-slate-400 mb-2">
             {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(day => <div key={day}>{day}</div>)}
           </div>
           <div className="calendar-grid">
-            {cells.map((day, index) => <div className="calendar-cell" key={index} style={{ background: day < 1 || day > days ? '#fafbfc' : 'white' }}>
-              {day > 0 && day <= days && <>
-                <div className={'text-xs font-bold mb-2 ' + (dateKey(new Date()) === dateKey(new Date(date.getFullYear(), date.getMonth(), day)) ? 'text-brand' : '')}>{day}</div>
-                <div className="space-y-1">
-                  {eventsForDay(day).slice(0, 3).map(event => <button
-                    key={event.item.id + event.kind}
-                    onClick={() => openActivity(event.item)}
-                    className="event-title rounded-md px-1.5 py-1 text-[10px] font-bold truncate w-full text-left"
-                    style={{
-                      background: event.kind === 'uploaded' ? '#16A34A18' : '#DC262618',
-                      color: event.kind === 'uploaded' ? '#16A34A' : '#DC2626',
-                    }}
-                    title={
-                      (event.kind === 'uploaded'
-                        ? 'Creative uploaded: '
-                        : 'Creative taken down: ') + event.item.creativeName
-                    }
-                  >
-                    <span className="mr-1">
-                      {event.kind === 'uploaded' ? 'Active' : 'Completed'}
-                    </span>
-                    {event.item.creativeName}
-                  </button>)}
-                  {eventsForDay(day).length > 3 && <div className="text-[9px] text-slate-400">+{eventsForDay(day).length - 3} more</div>}
-                </div>
-              </>}
-            </div>)}
+            {cells.map((day, index) => {
+              const key = dateKey(new Date(date.getFullYear(), date.getMonth(), day));
+              const expanded = expandedDays.has(key);
+              const events = day >= 1 && day <= days ? eventsForDay(day) : [];
+              return <div className="calendar-cell" key={index} style={{ background: day < 1 || day > days ? '#fafbfc' : 'white' }}>
+                {day > 0 && day <= days && <>
+                  <div className={'text-xs font-bold mb-2 ' + (dateKey(new Date()) === dateKey(new Date(date.getFullYear(), date.getMonth(), day)) ? 'text-brand' : '')}>{day}</div>
+                  <div className="space-y-1">
+                    {(expanded ? events : events.slice(0, 3)).map(event => <button
+                      key={event.item.id + event.kind}
+                      onClick={() => openActivity(event.item)}
+                      className="event-title rounded-md px-1.5 py-1 text-[10px] font-bold truncate w-full text-left"
+                      style={{
+                        background: event.kind === 'uploaded' ? '#16A34A18' : '#DC262618',
+                        color: event.kind === 'uploaded' ? '#16A34A' : '#DC2626',
+                      }}
+                      title={
+                        (event.kind === 'uploaded'
+                          ? 'Creative uploaded: '
+                          : 'Creative taken down: ') + event.item.creativeName
+                      }
+                    >
+                      <span className="mr-1">
+                        {event.kind === 'uploaded' ? 'Active' : 'Completed'}
+                      </span>
+                      {event.item.creativeName}
+                    </button>)}
+                    {events.length > 3 && <button
+                      type="button"
+                      aria-expanded={expanded}
+                      className="text-xs font-semibold text-brand underline"
+                      onClick={() => setExpandedDays(previous => {
+                        const next = new Set(previous);
+                        if (next.has(key)) next.delete(key);
+                        else next.add(key);
+                        return next;
+                      })}
+                    >{expanded ? 'Show less' : '+' + (events.length - 3) + ' more'}</button>}
+                  </div>
+                </>}
+              </div>;
+            })}
           </div>
           </div>
         </> : <div>
-          {!loading && !error && visibleList.length === 0 && <div className="p-10 text-center text-sm text-slate-400">No ad activity for this month.</div>}
+          {!loading && !error && visibleList.length === 0 && <div className="p-10 text-center text-sm text-slate-400">No ad activity for this period.</div>}
           {visibleList.map(item => {
             const [cover] = marketingImageUrls(item);
             return <button key={item.id} onClick={() => openActivity(item)} className="w-full text-left py-4 border-t border-slate-100 flex flex-wrap gap-4 items-center">
@@ -412,7 +457,7 @@ export default function MarketingPerformance() {
               <div className="flex flex-wrap items-center gap-2"><b className="text-sm">{item.creativeName}</b><span className="badge bg-slate-100 text-slate-600">{platforms.find(platform => platform[0] === item.platform)?.[1] || item.platform}</span></div>
               <p className="text-xs text-slate-500 mt-1">{item.client?.name || 'Client'} · Uploaded {fmtDate(item.uploadedAt)}{item.takenDownAt ? ' · Taken down ' + fmtDate(item.takenDownAt) : ' · Still active'}</p>
             </div>
-            <div className="font-extrabold">{marketingCurrency.format(Number(item.spendRupees || 0))}</div>
+            <div className="font-extrabold">{marketingCurrency.format(periodSpend(item))}</div>
             <dl className="grid w-full grid-cols-2 gap-3 sm:grid-cols-5">
               {formatMarketingMetrics(item, now, canManage).map(([label, value]) => <div key={label} className="min-w-0">
                 <dt className="text-xs text-slate-500">{label}</dt>
@@ -435,7 +480,7 @@ export default function MarketingPerformance() {
         <label className="block"><span className="label">Creative name</span><input className="field" value={form.creativeName} onChange={event => setForm({ ...form, creativeName: event.target.value })} maxLength={160} required/></label>
         <div className="grid sm:grid-cols-2 gap-3">
           <label className="block"><span className="label">Ad platform</span><select className="field" value={form.platform} onChange={event => setForm({ ...form, platform: event.target.value })}>{platforms.map(platform => <option key={platform[0]} value={platform[0]}>{platform[1]}</option>)}</select></label>
-          <label className="block"><span className="label">Total spend (₹)</span><input className="field" type="number" min="0" max="9999999999.99" step="0.01" value={form.spendRupees} onChange={event => setForm({ ...form, spendRupees: event.target.value })} required/></label>
+          <label className="block"><span className="label">Total spend (₹)</span><input className="field" type="number" min="0" max="9999999999.99" step="0.01" value={totalInput} onChange={event => setForm({ ...form, spend: event.target.value, spendBasis: 'total' })} required={form.spendBasis === 'total'}/></label>
         </div>
         <div className="grid sm:grid-cols-2 gap-3">
           <label className="block"><span className="label">Creative uploaded at</span><input className="field" type="datetime-local" value={form.uploadedAt} onChange={event => setForm({ ...form, uploadedAt: event.target.value })} required/></label>
@@ -444,14 +489,14 @@ export default function MarketingPerformance() {
         <div className="grid sm:grid-cols-2 gap-3">
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <label htmlFor="daily-spend" className="label">Daily spend</label>
+              <label htmlFor="daily-spend" className="label">Daily spend (&#8377;)</label>
               <button type="button" role="switch" aria-checked={form.showDailySpendToClient}
                 className={'btn text-xs ' + (form.showDailySpendToClient ? 'btn-primary' : 'btn-light')}
                 onClick={() => setForm({ ...form, showDailySpendToClient: !form.showDailySpendToClient })}>
                 Show to clients
               </button>
             </div>
-            <input id="daily-spend" className="field" value={dailySpend(form.spendRupees, form.uploadedAt, form.takenDownAt, now)} readOnly aria-describedby="daily-spend-description"/><span id="daily-spend-description" className="text-xs text-slate-500">Total spend divided by campaign days, including the start and end dates.</span>
+            <input id="daily-spend" className="field" type="number" min="0" max="9999999999.99" step="0.01" value={dailyInput} onChange={event => setForm({ ...form, spend: event.target.value, spendBasis: 'daily' })} required={form.spendBasis === 'daily'} aria-describedby="daily-spend-description"/><span id="daily-spend-description" className="text-xs text-slate-500">Edit either spend field. The calculation includes both campaign dates and uses today for ads still running.</span>
           </div>
           <label className="block"><span className="label">Cost per result (₹)</span><input className="field" type="number" min="0" max="9999999999.99" step="0.01" value={form.costPerResult} onChange={event => setForm({ ...form, costPerResult: event.target.value })}/></label>
           <label className="block"><span className="label">Total impressions</span><input className="field" type="number" min="0" max="2147483647" step="1" value={form.totalImpressions} onChange={event => setForm({ ...form, totalImpressions: event.target.value })}/></label>
@@ -496,7 +541,7 @@ export default function MarketingPerformance() {
       <h2 className="text-lg font-extrabold">{selected.creativeName}</h2>
       <p className="text-sm text-slate-500 mt-1">{selected.client?.name} · {platforms.find(platform => platform[0] === selected.platform)?.[1] || selected.platform}</p>
       <div className="grid grid-cols-2 gap-3 mt-5">
-        <div className="panel p-3"><div className="text-xs text-slate-500">Spend</div><b>{marketingCurrency.format(Number(selected.spendRupees || 0))}</b></div>
+        <div className="panel p-3"><div className="text-xs text-slate-500">Estimated period spend</div><b>{marketingCurrency.format(periodSpend(selected))}</b></div>
         <div className="panel p-3"><div className="text-xs text-slate-500">Uploaded</div><b>{fmtDate(selected.uploadedAt)}</b></div>
         <div className="panel p-3 col-span-2"><div className="text-xs text-slate-500">Taken down</div><b>{selected.takenDownAt ? fmtDate(selected.takenDownAt) : 'Still active'}</b></div>
       </div>
