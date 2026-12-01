@@ -7,7 +7,7 @@ import Modal from '@/components/modal';
 import { api, fmtDate } from '@/lib/api';
 import { adSpendGstNotice, campaignDays, formatMarketingMetrics, marketingCurrency, marketingImageUrls, marketingPeriodSpend, marketingReportCsv, type MarketingActivity, type UploadedMarketingImage } from '@/lib/marketing-performance';
 import { useUserRole } from '@/lib/use-user-role';
-import { BarChart3, ChevronLeft, ChevronRight, Download, ImagePlus, Plus, Printer, Trash2, UploadCloud } from 'lucide-react';
+import { BarChart3, ChevronLeft, ChevronRight, Copy, Download, ImagePlus, Plus, Printer, Trash2, UploadCloud } from 'lucide-react';
 
 const spendPeriods = [
   ['month', 'Monthly'],
@@ -82,6 +82,7 @@ export default function MarketingPerformance() {
   const [expandedDays, setExpandedDays] = useState<Set<string>>(() => new Set());
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<MarketingActivity | null>(null);
+  const [duplicating, setDuplicating] = useState(false);
   const [selected, setSelected] = useState<MarketingActivity | null>(null);
   const [form, setForm] = useState(() => blank());
   const runDays = campaignDays(form.uploadedAt, form.takenDownAt, new Date());
@@ -160,19 +161,21 @@ export default function MarketingPerformance() {
     });
   }
 
-  function startCreate() {
+  function startCreate(day?: string) {
     setEditing(null);
-    setForm(blank(clients[0]?.id || ''));
+    const initialForm = blank(filter || clients[0]?.id || '');
+    setForm(day ? { ...initialForm, uploadedAt: day + 'T' + initialForm.uploadedAt.slice(11) } : initialForm);
     setPendingImages([]);
     setError('');
     setEditorOpen(true);
   }
 
-  function startEdit(item: MarketingActivity) {
-    setEditing(item);
+  function startEdit(item: MarketingActivity, copy = false) {
+    setEditing(copy ? null : item);
+    setDuplicating(copy);
     setForm({
       clientId: item.clientId,
-      creativeName: item.creativeName,
+      creativeName: copy ? item.creativeName.slice(0, 153) + ' (copy)' : item.creativeName,
       platform: item.platform || 'META',
       uploadedAt: toLocalDateTime(item.uploadedAt),
       spend: String(item.spendRupees ?? 0),
@@ -192,8 +195,29 @@ export default function MarketingPerformance() {
     setEditorOpen(true);
   }
 
+  async function duplicate(item: MarketingActivity) {
+    setBusy(true);
+    setError('');
+    try {
+      const files = await Promise.all(marketingImageUrls(item).map(async (url, index) => {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error('Could not download a creative image.');
+        const blob = await response.blob();
+        if (!IMAGE_TYPES.includes(blob.type) || !blob.size) throw new Error('A saved creative image has an unsupported format.');
+        return new File([blob], 'Creative image ' + (index + 1), { type: blob.type });
+      }));
+      startEdit(item, true);
+      setPendingImages(files.map(file => ({ file })));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not copy the ad.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function closeEditor() {
     setEditorOpen(false);
+    setDuplicating(false);
     setEditing(null);
     setPendingImages([]);
     setError('');
@@ -237,6 +261,11 @@ export default function MarketingPerformance() {
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
+    if (pendingImages.length > MAX_IMAGES_PER_SAVE) {
+      setError('Keep up to 10 images for this copy.');
+      return;
+    }
     if (form.spendBasis === 'daily' && runDays === 0) {
       setError('Enter a campaign date range with at least one day to calculate total spend.');
       return;
@@ -362,7 +391,7 @@ export default function MarketingPerformance() {
           </select>
           <button type="button" className="btn btn-light" disabled={reportBusy} onClick={downloadReport}><Download size={15}/> {reportBusy ? 'Downloading…' : 'Download report (CSV)'}</button>
           <button className="btn btn-light" onClick={() => window.print()}><Printer size={15}/> Download PDF</button>
-          {canManage && <button className="btn btn-primary" onClick={startCreate}><Plus size={16}/> Add creative</button>}
+          {canManage && <button className="btn btn-primary" onClick={() => startCreate()}><Plus size={16}/> Add creative</button>}
         </div>
       </div>
 
@@ -407,9 +436,11 @@ export default function MarketingPerformance() {
               const key = dateKey(new Date(date.getFullYear(), date.getMonth(), day));
               const expanded = expandedDays.has(key);
               const events = day >= 1 && day <= days ? eventsForDay(day) : [];
-              return <div className="calendar-cell" key={index} style={{ background: day < 1 || day > days ? '#fafbfc' : 'white' }}>
+              return <div className={'calendar-cell ' + (canManage && day > 0 && day <= days ? 'cursor-pointer' : '')} key={index} onClick={event => {
+                if (canManage && day > 0 && day <= days && !(event.target as HTMLElement).closest('button')) startCreate(key);
+              }} style={{ background: day < 1 || day > days ? '#fafbfc' : 'white' }}>
                 {day > 0 && day <= days && <>
-                  <div className={'text-xs font-bold mb-2 ' + (dateKey(new Date()) === dateKey(new Date(date.getFullYear(), date.getMonth(), day)) ? 'text-brand' : '')}>{day}</div>
+                  <div className={'text-xs font-bold mb-2 ' + (dateKey(new Date()) === dateKey(new Date(date.getFullYear(), date.getMonth(), day)) ? 'text-brand' : '')}>{canManage ? <button type="button" className="hover:underline" aria-label={'Schedule ad for ' + key} onClick={() => startCreate(key)}>{day}</button> : day}</div>
                   <div className="space-y-1">
                     {(expanded ? events : events.slice(0, 3)).map(event => <button
                       key={event.item.id + event.kind}
@@ -455,7 +486,7 @@ export default function MarketingPerformance() {
             {cover ? <img src={cover} alt="" className="w-16 h-16 object-cover rounded-xl bg-slate-100"/> : <div className="w-16 h-16 rounded-xl bg-slate-100 grid place-items-center text-slate-400"><ImagePlus size={20}/></div>}
             <div className="min-w-0 flex-1 basis-36 break-words">
               <div className="flex flex-wrap items-center gap-2"><b className="text-sm">{item.creativeName}</b><span className="badge bg-slate-100 text-slate-600">{platforms.find(platform => platform[0] === item.platform)?.[1] || item.platform}</span></div>
-              <p className="text-xs text-slate-500 mt-1">{item.client?.name || 'Client'} · Uploaded {fmtDate(item.uploadedAt)}{item.takenDownAt ? ' · Taken down ' + fmtDate(item.takenDownAt) : ' · Still active'}</p>
+              <p className="text-xs text-slate-500 mt-1">{item.client?.name || 'Client'} · Uploaded {fmtDate(item.uploadedAt)}{new Date(item.uploadedAt) > now ? ' · Scheduled' : item.takenDownAt ? ' · Taken down ' + fmtDate(item.takenDownAt) : ' · Still active'}</p>
             </div>
             <div className="font-extrabold">{marketingCurrency.format(periodSpend(item))}</div>
             <dl className="grid w-full grid-cols-2 gap-3 sm:grid-cols-5">
@@ -472,7 +503,7 @@ export default function MarketingPerformance() {
       <div className="flex items-center gap-4 text-[10px] text-slate-400 mt-3 print-hide"><span><b className="text-brand">UP</b> Creative uploaded</span><span><b className="text-slate-500">DOWN</b> Creative taken down</span><span className="ml-auto flex items-center gap-1"><BarChart3 size={13}/> Amounts are in INR</span></div>
     </div>
 
-    {editorOpen && <Modal title={editing ? 'Edit ad creative' : 'Add ad creative'} onClose={() => { if (!busy) closeEditor(); }}>
+    {editorOpen && <Modal title={editing ? 'Edit ad creative' : duplicating ? 'Duplicate ad creative' : 'Add ad creative'} onClose={() => { if (!busy) closeEditor(); }}>
       <form onSubmit={save} className="space-y-4">
         {canManage && <label className="block"><span className="label">Client</span><select className="field" value={form.clientId} onChange={event => setForm({ ...form, clientId: event.target.value })} required>
           <option value="" disabled>Select a client</option>{clients.map(client => <option key={client.id} value={client.id}>{client.name}</option>)}
@@ -527,9 +558,12 @@ export default function MarketingPerformance() {
         </ul>}
         <label className="block"><span className="label">Notes (optional)</span><textarea className="field min-h-20" value={form.notes} onChange={event => setForm({ ...form, notes: event.target.value })} maxLength={2000}/></label>
         {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-        <div className="flex justify-between items-center pt-2">
-          {editing ? <button type="button" disabled={busy} onClick={remove} className="btn btn-light text-red-600"><Trash2 size={15}/> Delete</button> : <span/>}
-          <button disabled={busy} className="btn btn-primary">{busy ? <><UploadCloud size={15}/> Saving...</> : editing ? 'Save changes' : 'Save creative'}</button>
+        <div className="flex flex-wrap gap-2 items-center pt-2">
+          {editing && <>
+            <button type="button" disabled={busy} onClick={() => void duplicate(editing)} className="btn btn-light"><Copy size={15}/> Duplicate</button>
+            <button type="button" disabled={busy} onClick={remove} className="btn btn-light text-red-600"><Trash2 size={15}/> Delete</button>
+          </>}
+          <button disabled={busy} className="btn btn-primary ml-auto">{busy ? <><UploadCloud size={15}/> Saving...</> : editing ? 'Save changes' : 'Save creative'}</button>
         </div>
       </form>
     </Modal>}

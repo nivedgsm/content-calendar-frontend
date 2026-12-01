@@ -2,11 +2,11 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { BarChart3, CalendarDays, LayoutDashboard, LogOut, Settings, Users, Video } from 'lucide-react';
+import { BarChart3, CalendarDays, FileText, LayoutDashboard, LogOut, Settings, Users, Video } from 'lucide-react';
 import NotificationsBell from '@/components/notifications-bell';
 import { API_BASE } from '@/lib/api';
 
-const agencyLinks = [['/dashboard', 'Overview', LayoutDashboard], ['/calendar', 'Content calendar', CalendarDays], ['/clients', 'Clients', Users], ['/shoots', 'Shoot calendar', Video], ['/marketing-performance', 'Ad performance', BarChart3]] as const;
+const agencyLinks = [['/dashboard', 'Overview', LayoutDashboard], ['/calendar', 'Content calendar', CalendarDays], ['/clients', 'Clients', Users], ['/shoots', 'Shoot calendar', Video], ['/marketing-performance', 'Ad performance', BarChart3], ['/invoices', 'Invoice generator', FileText]] as const;
 const clientLinks = [['/dashboard', 'My workspace', LayoutDashboard], ['/calendar', 'Content calendar', CalendarDays], ['/shoots', 'Shoot calendar', Video], ['/marketing-performance', 'Ad performance', BarChart3]] as const;
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
@@ -14,6 +14,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [role, setRole] = useState('');
   const [authChecked, setAuthChecked] = useState(false);
+  const restrictedPage = ['/clients', '/settings', '/invoices'].includes(path);
 
   useEffect(() => {
     try {
@@ -37,8 +38,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   }, [router]);
 
   useEffect(() => {
-    if (role === 'CLIENT' && ['/clients', '/settings'].includes(path)) router.replace('/dashboard');
-  }, [role, path, router]);
+    if (role === 'CLIENT' && restrictedPage) router.replace('/dashboard');
+  }, [role, restrictedPage, router]);
 
   async function logout() {
     const refreshToken = sessionStorage.getItem('cf_refresh');
@@ -57,7 +58,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   const links = role === 'CLIENT' ? clientLinks : agencyLinks;
   if (!authChecked || !role) return <div className="min-h-screen grid place-items-center text-sm text-slate-400">Loading workspace...</div>;
-  if (role === 'CLIENT' && ['/clients', '/settings'].includes(path)) return <div className="min-h-screen grid place-items-center text-sm text-slate-400">Opening your client workspace...</div>;
+  if (role === 'CLIENT' && restrictedPage) return <div className="min-h-screen grid place-items-center text-sm text-slate-400">Opening your client workspace...</div>;
 
   return <div className="app-shell">
     <aside className="sidebar">
@@ -96,10 +97,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           <Link href="/dashboard" className="hidden min-w-0 items-center gap-2 font-extrabold max-[767px]:flex"><img src="/mascot-logo.png" alt="" className="h-8 w-8 shrink-0 object-contain"/>Global Studio Media</Link>
           <div className="flex items-center gap-3"><NotificationsBell/><button onClick={logout} className="hidden min-h-11 shrink-0 px-1 text-xs text-slate-600 max-[767px]:block">Sign out</button></div>
         </div>
-        <nav aria-label="Workspace" className={'mt-2 hidden w-full gap-1 max-[767px]:grid ' + (role === 'CLIENT' ? 'grid-cols-4' : 'grid-cols-6')}>
+        <nav aria-label="Workspace" className={'mt-2 hidden w-full gap-1 max-[767px]:grid ' + (role === 'CLIENT' ? 'grid-cols-4' : 'grid-cols-4 min-[480px]:grid-cols-7')}>
           {links.map(([href, label, Icon]) => (
             <Link key={href} href={href} aria-label={label} aria-current={path === href ? 'page' : undefined} className={'mobile-nav-link ' + (path === href ? 'active' : '')}>
-              <Icon size={17}/><span>{href === '/calendar' ? 'Content' : href === '/shoots' ? 'Shoots' : href === '/marketing-performance' ? 'Ads' : role === 'CLIENT' && href === '/dashboard' ? 'Home' : label}</span>
+              <Icon size={17}/><span>{href === '/calendar' ? 'Content' : href === '/shoots' ? 'Shoots' : href === '/marketing-performance' ? 'Ads' : href === '/invoices' ? 'Invoices' : role === 'CLIENT' && href === '/dashboard' ? 'Home' : label}</span>
             </Link>
           ))}
           {role !== 'CLIENT' && <Link href="/settings" aria-current={path === '/settings' ? 'page' : undefined} className={'mobile-nav-link ' + (path === '/settings' ? 'active' : '')}><Settings size={17}/><span>Settings</span></Link>}

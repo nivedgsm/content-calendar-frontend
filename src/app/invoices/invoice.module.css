@@ -1,0 +1,75 @@
+.workspace { max-width: 1600px; margin: auto; padding: 28px clamp(12px, 3vw, 36px); }
+.layout { display: grid; gap: 24px; align-items: start; }
+.preview { container-type: inline-size; min-width: 0; }
+.sheet {
+  --invoice-red: #980721;
+  display: flex;
+  flex-direction: column;
+  min-height: 141.4cqw;
+  background: white;
+  color: #211d20;
+  box-shadow: 0 2px 16px #24111e24;
+  font-size: clamp(9px, 2.1cqw, 16px);
+  overflow-wrap: anywhere;
+}
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4%;
+  padding: 8% 10% 3%;
+  border-bottom: solid 2.1cqw var(--invoice-red);
+  color: var(--invoice-red);
+}
+.header h2 { font-size: 10cqw; font-weight: 900; line-height: 1; }
+.header img { width: 22%; height: auto; aspect-ratio: 1; object-fit: cover; }
+.body { padding: 4.6% 10% 2%; flex: 1; }
+.dateRow, .parties { display: flex; justify-content: space-between; gap: 5%; }
+.parties { margin: 4.5% 0 6%; }
+.parties > div { width: 43%; white-space: pre-wrap; }
+.items { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.items col:nth-child(1) { width: 38%; }
+.items col:nth-child(2) { width: 14%; }
+.items col:nth-child(3) { width: 11%; }
+.items col:nth-child(4) { width: 18%; }
+.items col:nth-child(5) { width: 19%; }
+.items td, .items th { border: 1px solid var(--invoice-red); padding: 1.5cqw 1cqw; text-align: right; vertical-align: top; }
+.items td:first-child { white-space: pre-wrap; text-align: left; }
+.items thead th { background: var(--invoice-red); color: white; font-weight: 600; text-align: center; }
+.items thead th:first-child { text-align: left; }
+.singleItem tr:first-child td { height: 32cqw; }
+.total { font-weight: 800; }
+.payment { margin-top: 8%; }
+.account { display: flex; gap: 2%; }
+.note { margin-top: 2%; }
+.footer {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 3%;
+  align-items: center;
+  padding: 2% 4.5%;
+  background: var(--invoice-red);
+  color: white;
+  font-size: 0.74em;
+}
+.contacts { display: grid; gap: .25em; min-width: 0; }
+.contacts > div { display: flex; gap: .55em; align-items: center; }
+.contacts svg { width: 1.2em; height: 1.2em; flex: none; }
+.contacts:last-child { text-align: right; }
+.contacts:last-child > div { justify-content: flex-end; }
+.wordmark { font-size: 1.6em; line-height: .96; letter-spacing: -.035em; }
+@media (min-width: 1180px) {
+  .layout { grid-template-columns: minmax(340px, 0.8fr) minmax(0, 1.2fr); }
+}
+@page gsmInvoice { size: A4 portrait; margin: 8mm; }
+@media print {
+  .workspace, .layout { display: block; padding: 0; margin: 0; }
+  .preview { container-type: normal; }
+  .sheet { page: gsmInvoice; box-shadow: none; font-size: 11pt; min-height: 279mm; }
+  .header { border-bottom-width: 4mm; }
+  .header h2 { font-size: 54pt; }
+  .items td, .items th { padding: 2.8mm 1.5mm; }
+  .singleItem tr:first-child td { height: 60mm; }
+  .items thead { display: table-header-group; }
+  .items tr, .header, .parties, .payment, .footer { break-inside: avoid; }
+}
