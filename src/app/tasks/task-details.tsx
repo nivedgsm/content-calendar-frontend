@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, Pencil } from 'lucide-react';
+import { Download, Pencil, Trash2 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import Modal from '@/components/modal';
 import { api, apiBlob } from '@/lib/api';
@@ -11,11 +11,12 @@ import {
 } from '@/lib/staff-tasks';
 import { TaskOptions } from './task-forms';
 
-export default function TaskDetails({ id, onUpdate, onClose, onEdit }: {
+export default function TaskDetails({ id, onUpdate, onClose, onEdit, onDeleted }: {
   id: string;
   onUpdate: (task: StaffTask) => void;
   onClose: () => void;
   onEdit?: (task: StaffTask) => void;
+  onDeleted?: (id: string) => void;
 }) {
   const [task, setTask] = useState<TaskDetail | null>(null);
   const role = useUserRole();
@@ -86,6 +87,15 @@ export default function TaskDetails({ id, onUpdate, onClose, onEdit }: {
     });
   }
 
+  function deleteTask() {
+    if (!task || !window.confirm(`Delete "${task.title}"? Its comments and uploaded materials will also be removed.`)) return;
+    void run(async () => {
+      await api(path, { method: 'DELETE' });
+      onDeleted?.(id);
+      onClose();
+    });
+  }
+
   return <Modal title={task?.title ?? 'Task details'} onClose={() => { if (!busy) onClose(); }}>
     {error && <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
     {!task && !error && <p role="status" className="text-sm text-slate-600">Loading task…</p>}
@@ -109,7 +119,10 @@ export default function TaskDetails({ id, onUpdate, onClose, onEdit }: {
           </label>
           <button className="btn btn-primary disabled:opacity-50" disabled={busy || status === task.status}>Update status</button>
         </form> : <div className="text-sm font-bold">Status: {statuses[task.status]}</div>}
-        {onEdit && <button type="button" className="btn btn-light" disabled={busy} onClick={() => onEdit(task)}><Pencil size={15}/> Edit task</button>}
+        {onEdit && <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn btn-light" disabled={busy} onClick={() => onEdit(task)}><Pencil size={15}/> Edit task</button>
+          {onDeleted && <button type="button" className="btn btn-light text-red-700 disabled:opacity-50" disabled={busy} onClick={deleteTask}><Trash2 size={15}/> Delete task</button>}
+        </div>}
       </div>
 
       <section className="border-t border-slate-100 pt-4">

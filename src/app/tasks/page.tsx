@@ -130,6 +130,7 @@ function TaskList() {
       }}
     />}
     {dialog?.type === 'detail' && <TaskDetails id={dialog.id} onUpdate={updateList} onClose={() => setDialog(null)}
-      onEdit={isAdmin ? task => setDialog({ type: 'edit', task }) : undefined}/>}
+      onEdit={isAdmin ? task => setDialog({ type: 'edit', task }) : undefined}
+      onDeleted={isAdmin ? id => setTasks(items => items?.filter(task => task.id !== id) ?? null) : undefined}/>}
   </div>;
 }
