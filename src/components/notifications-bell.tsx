@@ -89,7 +89,7 @@ export default function NotificationsBell() {
       <div className="max-h-[min(65vh,480px)] overflow-y-auto">
         {loading ? <div className="p-8 text-center text-sm text-slate-400"><LoaderCircle size={18} className="mx-auto mb-2 animate-spin"/>Loading notifications</div>
           : error ? <div role="alert" className="p-5 text-sm text-red-600">{error}</div>
-          : !items.length ? <div className="p-8 text-center text-sm text-slate-400">Updates about reviews and shoot schedules will show up here.</div>
+          : !items.length ? <div className="p-8 text-center text-sm text-slate-400">Task, shoot and content calendar updates will show up here.</div>
           : items.map(item => <button type="button" key={item.id} disabled={busyId === item.id} onClick={() => openNotification(item)} className={`block w-full border-b border-slate-100 px-4 py-3 text-left hover:bg-slate-50 disabled:opacity-60 ${item.readAt ? '' : 'bg-violet-50/60'}`}><span className="flex items-start gap-2"><span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${item.readAt ? 'bg-transparent' : 'bg-brand'}`}/><span className="min-w-0 flex-1"><span className="block break-words text-xs font-extrabold text-slate-800">{item.title}</span><span className="mt-1 block break-words text-xs leading-5 text-slate-500">{item.message}</span><span className="mt-1 block text-[10px] text-slate-400">{timeLabel(item.createdAt)}</span></span></span></button>)}
       </div>
     </div>}

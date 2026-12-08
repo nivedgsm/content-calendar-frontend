@@ -7,6 +7,7 @@ import { api, fmtDate } from '@/lib/api';
 import { adSpendGstNotice, formatMarketingMetrics, marketingImageUrls, type MarketingActivity } from '@/lib/marketing-performance';
 import { Users, CalendarDays, Video, ArrowUpRight, Plus, BarChart3, IndianRupee } from 'lucide-react';
 import Link from 'next/link';
+import StaffOverview from '@/components/staff-overview';
 
 export default function Dashboard() {
   const [data, setData] = useState<any>(null);
@@ -26,9 +27,11 @@ export default function Dashboard() {
 
     const controller = new AbortController();
     const { signal } = controller;
-    api('/dashboard/stats', { signal })
-      .then(setData)
-      .catch(e => { if (!signal.aborted) setErr(e.message); });
+    if (currentUser.role !== 'TEAM_MEMBER') {
+      api('/dashboard/stats', { signal })
+        .then(setData)
+        .catch(e => { if (!signal.aborted) setErr(e.message); });
+    }
 
     if (currentUser.role === 'CLIENT') {
       const month = new Date().toISOString().slice(0, 7);
@@ -46,6 +49,7 @@ export default function Dashboard() {
   }, []);
 
   const clientView = user.role === 'CLIENT';
+  if (user.role === 'TEAM_MEMBER') return <AppShell><StaffOverview name={user.name}/></AppShell>;
   const now = new Date();
 
   const formatRupees = new Intl.NumberFormat('en-IN', {

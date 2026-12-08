@@ -23,6 +23,10 @@ export default function Clients() {
   });
   const [error, setError] = useState('');
   const [invite, setInvite] = useState<any>(null);
+  const [accessClient, setAccessClient] = useState<any>(null);
+  const [clientAccounts, setClientAccounts] = useState<{ id: string; name: string; email: string }[]>([]);
+  const [resetAccount, setResetAccount] = useState<{ id: string; name: string } | null>(null);
+  const [newPassword, setNewPassword] = useState('');
   const [inviteForm, setInviteForm] = useState({
     name: '',
     email: '',
@@ -87,6 +91,24 @@ export default function Clients() {
     } catch (e: any) {
       setError(e.message);
     }
+  }
+
+  async function showAccess(client: any) {
+    setAccessClient(client);
+    setError('');
+    try { setClientAccounts(await api(`/clients/${client.id}/accounts`)); }
+    catch (cause: any) { setError(cause.message); }
+  }
+
+  async function changeClientPassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (!accessClient || !resetAccount) return;
+    try {
+      await api(`/clients/${accessClient.id}/accounts/${resetAccount.id}/password`, { method: 'PUT', body: JSON.stringify({ password: newPassword }) });
+      setResetAccount(null);
+      setNewPassword('');
+      alert('Password changed. Share the new password securely.');
+    } catch (cause: any) { setError(cause.message); }
   }
 
   async function share(id: string) {
@@ -209,6 +231,8 @@ export default function Clients() {
                         <Users size={15} />
                       </button>
                     )}
+
+                    {role === 'ADMIN' && <button className="btn btn-light !p-2" title="View client logins" onClick={() => showAccess(c)}>Logins</button>}
 
                     <button
                       onClick={() => share(c.id)}
@@ -400,6 +424,13 @@ export default function Clients() {
           </form>
         </Modal>
       )}
+
+      {accessClient && <Modal title={`Client logins · ${accessClient.name}`} onClose={() => { setAccessClient(null); setResetAccount(null); }}>
+        {error && <p role="alert" className="mb-3 text-sm text-red-600">{error}</p>}
+        {!clientAccounts.length && <p className="text-sm text-slate-600">No client login accounts yet.</p>}
+        {clientAccounts.map(account => <div key={account.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 py-3"><div><b>{account.name}</b><div className="text-sm text-slate-600">{account.email}</div></div><button className="btn btn-light" onClick={() => setResetAccount(account)}>Change password</button></div>)}
+        {resetAccount && <form onSubmit={changeClientPassword} className="mt-4 space-y-3"><label className="block"><span className="label">New password for {resetAccount.name}</span><input type="password" minLength={8} maxLength={72} required className="field" value={newPassword} onChange={e => setNewPassword(e.target.value)}/></label><button className="btn btn-primary">Save new password</button></form>}
+      </Modal>}
 
     </AppShell>
   );

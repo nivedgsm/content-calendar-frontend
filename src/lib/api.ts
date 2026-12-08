@@ -52,7 +52,7 @@ async function refreshSession(): Promise<boolean> {
   return refreshing;
 }
 
-export async function api<T = any>(path: string, options: RequestInit = {}): Promise<T> {
+async function apiResponse(path: string, options: RequestInit): Promise<Response> {
   const apiPath = path.startsWith('/') ? path : '/' + path;
   const pathname = apiPath.split('?')[0];
   const useReadRewrite = typeof window !== 'undefined'
@@ -99,8 +99,17 @@ export async function api<T = any>(path: string, options: RequestInit = {}): Pro
     throw error;
   }
 
-  if (response.status === 204) return null as T;
-  return response.json() as Promise<T>;
+  return response;
+}
+
+export async function api<T = any>(path: string, options: RequestInit = {}): Promise<T> {
+  const response = await apiResponse(path, options);
+  return response.status === 204 ? null as T : response.json();
+}
+
+export async function apiBlob(path: string): Promise<Blob> {
+  const response = await apiResponse(path, {});
+  return response.blob();
 }
 
 export const fmtDate = (date: string) =>

@@ -2,19 +2,38 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { BarChart3, CalendarDays, FileText, LayoutDashboard, LogOut, Settings, Users, Video } from 'lucide-react';
+import { BarChart3, CalendarDays, ClipboardList, FileText, LayoutDashboard, LogOut, Settings, Users, Video, type LucideIcon } from 'lucide-react';
 import NotificationsBell from '@/components/notifications-bell';
-import { API_BASE } from '@/lib/api';
+import { API_BASE, api } from '@/lib/api';
 
-const agencyLinks = [['/dashboard', 'Overview', LayoutDashboard], ['/calendar', 'Content calendar', CalendarDays], ['/clients', 'Clients', Users], ['/shoots', 'Shoot calendar', Video], ['/marketing-performance', 'Ad performance', BarChart3], ['/invoices', 'Invoice generator', FileText]] as const;
+type NavItem = readonly [string, string, LucideIcon];
+
+const adminSections: readonly { title: string; links: readonly NavItem[] }[] = [
+  { title: 'Workspace', links: [['/dashboard', 'Overview', LayoutDashboard], ['/tasks', 'Tasks', ClipboardList], ['/work-logs', 'Work logs', FileText]] },
+  { title: 'Calendars', links: [['/calendar', 'Content calendar', CalendarDays], ['/shoots', 'Shoot calendar', Video]] },
+  { title: 'People', links: [['/employees', 'Employees', Users], ['/clients', 'Clients', Users]] },
+  { title: 'Tools', links: [['/marketing-performance', 'Ad performance', BarChart3], ['/invoices', 'Invoice generator', FileText]] },
+] as const;
+const adminLinks = adminSections.flatMap(section => section.links);
 const clientLinks = [['/dashboard', 'My workspace', LayoutDashboard], ['/calendar', 'Content calendar', CalendarDays], ['/shoots', 'Shoot calendar', Video], ['/marketing-performance', 'Ad performance', BarChart3]] as const;
+const staffLinks = [['/dashboard', 'Overview', LayoutDashboard], ['/tasks', 'My tasks', ClipboardList], ['/task-calendar', 'Task calendar', CalendarDays], ['/work-logs', 'Daily work log', FileText]] as const;
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const router = useRouter();
   const [role, setRole] = useState('');
+  const [companyName, setCompanyName] = useState('');
+  const [superAdmin, setSuperAdmin] = useState(false);
+  const [selectedCompanyId, setSelectedCompanyId] = useState('');
+  const [companies, setCompanies] = useState<{ id: string; name: string }[]>([]);
+  const [switchError, setSwitchError] = useState('');
+  const [switching, setSwitching] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
-  const restrictedPage = ['/clients', '/settings', '/invoices'].includes(path);
+  const restrictedPage = role === 'CLIENT'
+    ? ['/clients', '/settings', '/invoices', '/tasks', '/task-calendar', '/employees', '/work-logs'].includes(path)
+    : role === 'TEAM_MEMBER'
+      ? !['/dashboard', '/tasks', '/task-calendar', '/work-logs'].includes(path)
+      : false;
 
   useEffect(() => {
     try {
@@ -27,6 +46,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         return;
       }
       setRole(user.role);
+      setSuperAdmin(user.superAdmin === true);
+      setSelectedCompanyId(user.agencyId || '');
     } catch {
       sessionStorage.removeItem('cf_access');
       sessionStorage.removeItem('cf_refresh');
@@ -38,8 +59,47 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   }, [router]);
 
   useEffect(() => {
-    if (role === 'CLIENT' && restrictedPage) router.replace('/dashboard');
+    if (restrictedPage) router.replace('/dashboard');
   }, [role, restrictedPage, router]);
+
+  useEffect(() => {
+    if (!role || role === 'CLIENT') return;
+    const controller = new AbortController();
+    api<{ name: string }>('/media-company', { signal: controller.signal })
+      .then(company => setCompanyName(company.name))
+      .catch(() => {});
+    const onUpdate = (event: Event) => setCompanyName((event as CustomEvent<{ name: string }>).detail.name);
+    window.addEventListener('media-company-updated', onUpdate);
+    return () => { controller.abort(); window.removeEventListener('media-company-updated', onUpdate); };
+  }, [role]);
+
+  useEffect(() => {
+    if (!superAdmin) return;
+    const controller = new AbortController();
+    api<{ id: string; name: string }[]>('/auth/companies', { signal: controller.signal })
+      .then(setCompanies)
+      .catch(cause => { if (!controller.signal.aborted) setSwitchError(cause.message); });
+    return () => controller.abort();
+  }, [superAdmin]);
+
+  async function switchCompany(agencyId: string) {
+    if (!agencyId || agencyId === selectedCompanyId || switching) return;
+    setSwitching(true);
+    setSwitchError('');
+    try {
+      const refreshToken = sessionStorage.getItem('cf_refresh');
+      if (!refreshToken) throw new Error('Sign in again to switch media companies.');
+      const session = await api<{ accessToken: string; user: Record<string, unknown> }>('/auth/switch-company', {
+        method: 'POST', body: JSON.stringify({ refreshToken, agencyId }),
+      });
+      sessionStorage.setItem('cf_access', session.accessToken);
+      sessionStorage.setItem('cf_user', JSON.stringify(session.user));
+      window.location.assign('/dashboard');
+    } catch (cause) {
+      setSwitchError(cause instanceof Error ? cause.message : 'Could not switch media companies.');
+      setSwitching(false);
+    }
+  }
 
   async function logout() {
     const refreshToken = sessionStorage.getItem('cf_refresh');
@@ -56,15 +116,15 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     router.replace('/login');
   }
 
-  const links = role === 'CLIENT' ? clientLinks : agencyLinks;
+  const links: readonly NavItem[] = role === 'CLIENT' ? clientLinks : role === 'TEAM_MEMBER' ? staffLinks : adminLinks;
   if (!authChecked || !role) return <div className="min-h-screen grid place-items-center text-sm text-slate-400">Loading workspace...</div>;
-  if (role === 'CLIENT' && restrictedPage) return <div className="min-h-screen grid place-items-center text-sm text-slate-400">Opening your client workspace...</div>;
+  if (restrictedPage) return <div className="min-h-screen grid place-items-center text-sm text-slate-400">Opening your workspace...</div>;
 
   return <div className="app-shell">
     <aside className="sidebar">
-     <div className="sidebar-brand flex items-center gap-3 px-3 mb-9">
+     <div className="sidebar-brand mb-8 flex min-w-0 items-center gap-3 px-2">
   {/* GSM Logo */}
-  <div className="w-12 h-12 flex-shrink-0 flex items-center justify-center">
+  <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center">
     <img
       src="/mascot-logo.png"
       alt="GSM Logo"
@@ -74,21 +134,34 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   {/* Brand Text */}
   <div className="brand-label min-w-0">
-    <div className="font-extrabold text-[16px] leading-tight tracking-tight whitespace-nowrap">
+    <div className="text-[16px] font-extrabold leading-tight tracking-tight">
       Global Studio Media
     </div>
 
-    <div className="text-[10px] mt-1 tracking-[.18em] text-slate-400 font-bold whitespace-nowrap">
-      {role === 'CLIENT' ? 'CLIENT PORTAL' : 'AGENCY WORKSPACE'}
+    <div className="mt-1 text-[10px] font-bold tracking-[.12em] text-slate-400">
+      {role === 'CLIENT' ? 'CLIENT PORTAL' : role === 'TEAM_MEMBER' ? 'STAFF PORTAL' : superAdmin ? 'SUPER ADMIN' : 'MEDIA COMPANY'}
     </div>
   </div>
 </div>
-      <div className="workspace-label text-[10px] uppercase tracking-[.16em] text-slate-500 font-bold px-3 mb-2">{role === 'CLIENT' ? 'My workspace' : 'Workspace'}</div>
-      <nav>{links.map(([href, label, Icon]) => <Link key={href} href={href} className={'nav-link ' + (path === href ? 'active' : '')}><Icon size={18}/><span className="nav-label">{label}</span></Link>)}</nav>
+      {superAdmin && <div className="mb-5 px-2 max-[850px]:hidden">
+        <label className="workspace-label mb-2 block text-[10px] font-bold uppercase tracking-[.16em] text-slate-500" htmlFor="company-switch">Viewing media company</label>
+        <select id="company-switch" className="field !border-slate-700 !bg-[#242020] !text-white" value={selectedCompanyId} disabled={switching || !companies.length} onChange={event => void switchCompany(event.target.value)}>
+          {!companies.length && <option value={selectedCompanyId}>{companyName || 'Loading companies…'}</option>}
+          {companies.map(company => <option key={company.id} value={company.id}>{company.name}</option>)}
+        </select>
+        {switchError && <p role="alert" className="mt-2 text-xs text-red-300">{switchError}</p>}
+      </div>}
+      {role === 'ADMIN' ? <nav aria-label="Media company navigation" className="space-y-5">
+        {adminSections.map(section => <div key={section.title}>
+          <div className="workspace-label mb-2 px-3 text-[10px] font-bold uppercase tracking-[.16em] text-slate-500">{section.title}</div>
+          {section.links.map(([href, label, Icon]) => <Link key={href} href={href} className={'nav-link ' + (path === href ? 'active' : '')}><Icon size={18}/><span className="nav-label">{label}</span></Link>)}
+        </div>)}
+      </nav> : <><div className="workspace-label mb-2 px-3 text-[10px] font-bold uppercase tracking-[.16em] text-slate-500">My workspace</div>
+        <nav aria-label="Workspace navigation">{links.map(([href, label, Icon]) => <Link key={href} href={href} className={'nav-link ' + (path === href ? 'active' : '')}><Icon size={18}/><span className="nav-label">{label}</span></Link>)}</nav></>}
       <div className="mt-auto">
-        {role !== 'CLIENT' && <Link href="/settings" className="nav-link"><Settings size={18}/><span className="nav-label">Settings</span></Link>}
+        {role === 'ADMIN' && <Link href="/settings" className="nav-link"><Settings size={18}/><span className="nav-label">Settings</span></Link>}
         <button onClick={logout} className="nav-link w-full"><LogOut size={18}/><span className="nav-label">Sign out</span></button>
-        <div className="mt-5 rounded-xl bg-[#24283e] p-3 nav-label"><div className="text-xs font-bold">{role === 'CLIENT' ? 'Client workspace' : 'Studio North'}</div><div className="text-[10px] text-slate-400 mt-1">{role === 'CLIENT' ? 'Limited client access' : 'Agency workspace'}</div></div>
+        <div className="mt-5 rounded-xl bg-[#24283e] p-3 nav-label"><div className="break-words text-xs font-bold">{role === 'CLIENT' ? 'Client workspace' : companyName || 'Media company'}</div><div className="mt-1 text-[10px] text-slate-400">{role === 'ADMIN' ? 'Media company workspace' : 'My workspace'}</div></div>
       </div>
     </aside>
     <main className="main-area">
@@ -97,13 +170,20 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           <Link href="/dashboard" className="hidden min-w-0 items-center gap-2 font-extrabold max-[767px]:flex"><img src="/mascot-logo.png" alt="" className="h-8 w-8 shrink-0 object-contain"/>Global Studio Media</Link>
           <div className="flex items-center gap-3"><NotificationsBell/><button onClick={logout} className="hidden min-h-11 shrink-0 px-1 text-xs text-slate-600 max-[767px]:block">Sign out</button></div>
         </div>
-        <nav aria-label="Workspace" className={'mt-2 hidden w-full gap-1 max-[767px]:grid ' + (role === 'CLIENT' ? 'grid-cols-4' : 'grid-cols-4 min-[480px]:grid-cols-7')}>
+        {superAdmin && <label className="mt-2 hidden text-xs font-bold text-slate-600 max-[850px]:block">Viewing media company
+          <select className="field mt-1" value={selectedCompanyId} disabled={switching || !companies.length} onChange={event => void switchCompany(event.target.value)}>
+            {!companies.length && <option value={selectedCompanyId}>{companyName || 'Loading companies…'}</option>}
+            {companies.map(company => <option key={company.id} value={company.id}>{company.name}</option>)}
+          </select>
+          {switchError && <span role="alert" className="mt-1 block text-red-700">{switchError}</span>}
+        </label>}
+        <nav aria-label="Workspace" className={'mt-2 hidden w-full gap-1 max-[767px]:grid ' + (role === 'ADMIN' ? 'grid-cols-4 min-[480px]:grid-cols-8' : role === 'CLIENT' ? 'grid-cols-4' : 'grid-cols-3')}>
           {links.map(([href, label, Icon]) => (
             <Link key={href} href={href} aria-label={label} aria-current={path === href ? 'page' : undefined} className={'mobile-nav-link ' + (path === href ? 'active' : '')}>
-              <Icon size={17}/><span>{href === '/calendar' ? 'Content' : href === '/shoots' ? 'Shoots' : href === '/marketing-performance' ? 'Ads' : href === '/invoices' ? 'Invoices' : role === 'CLIENT' && href === '/dashboard' ? 'Home' : label}</span>
+              <Icon size={17}/><span>{href === '/task-calendar' ? 'Calendar' : href === '/calendar' ? 'Content' : href === '/shoots' ? 'Shoots' : href === '/marketing-performance' ? 'Ads' : href === '/invoices' ? 'Invoices' : role === 'CLIENT' && href === '/dashboard' ? 'Home' : label}</span>
             </Link>
           ))}
-          {role !== 'CLIENT' && <Link href="/settings" aria-current={path === '/settings' ? 'page' : undefined} className={'mobile-nav-link ' + (path === '/settings' ? 'active' : '')}><Settings size={17}/><span>Settings</span></Link>}
+          {role === 'ADMIN' && <Link href="/settings" aria-current={path === '/settings' ? 'page' : undefined} className={'mobile-nav-link ' + (path === '/settings' ? 'active' : '')}><Settings size={17}/><span>Settings</span></Link>}
         </nav>
       </div>
       {children}

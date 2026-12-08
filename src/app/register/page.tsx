@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import Link from 'next/link';
 import { useState } from 'react';
@@ -40,10 +40,10 @@ export default function Register() {
       <div className="flex items-center gap-2 mb-8"><Sparkles className="text-brand"/><b className="text-xl">contentflow</b></div>
       <div className="text-xs text-brand font-extrabold tracking-[.2em]">GET STARTED</div>
       <h1 className="text-3xl font-extrabold mt-3">Create your workspace</h1>
-      <p className="text-sm text-slate-500 mt-2 mb-7">Start an agency workspace for your team.</p>
+      <p className="text-sm text-slate-500 mt-2 mb-7">Start an media company workspace for your team.</p>
       <label className="label" htmlFor="name">Your name</label>
       <input id="name" className="field mb-4" autoComplete="name" value={name} onChange={event => setName(event.target.value)} required maxLength={100}/>
-      <label className="label" htmlFor="agency">Agency name</label>
+      <label className="label" htmlFor="agency">Media company name</label>
       <input id="agency" className="field mb-4" autoComplete="organization" value={agencyName} onChange={event => setAgencyName(event.target.value)} required maxLength={100}/>
       <label className="label" htmlFor="email">Email address</label>
       <input id="email" className="field mb-4" type="email" autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} required/>

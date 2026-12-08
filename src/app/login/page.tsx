@@ -38,7 +38,7 @@ export default function Login() {
     <section className="hidden lg:flex bg-[#171a2b] text-white p-14 flex-col justify-between relative overflow-hidden">
       <div className="absolute w-[550px] h-[550px] rounded-full border border-white/10 -right-40 -bottom-40"/>
       <div className="flex items-center gap-3"><div className="w-10 h-10 rounded-xl bg-brand flex items-center justify-center"><Sparkles/></div><b className="text-xl">contentflow</b></div>
-      <div className="max-w-lg relative"><div className="text-brand text-xs font-extrabold tracking-[.25em] mb-5">THE AGENCY OPERATING SYSTEM</div><h1 className="text-5xl font-extrabold leading-[1.1]">Great content starts with a clear plan.</h1><p className="text-slate-400 mt-6 leading-7">Bring every client, campaign, shoot and approval into one calm, focused workspace.</p></div>
+      <div className="max-w-lg relative"><div className="text-brand text-xs font-extrabold tracking-[.25em] mb-5">THE MEDIA COMPANY OPERATING SYSTEM</div><h1 className="text-5xl font-extrabold leading-[1.1]">Great content starts with a clear plan.</h1><p className="text-slate-400 mt-6 leading-7">Bring every client, campaign, shoot and approval into one calm, focused workspace.</p></div>
       <div className="text-slate-500 text-xs">Copyright 2026 ContentFlow. Built for creative teams.</div>
     </section>
     <div className="flex items-center justify-center px-5 py-8 sm:p-7">
