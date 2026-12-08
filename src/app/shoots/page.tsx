@@ -13,9 +13,9 @@ const dateValue = (value: string) => new Date(value).toISOString().slice(0, 10);
 
 export default function Shoots() {
   const role = useUserRole();
-  const isClient = role === 'CLIENT';
+  const isClient = role === 'CLIENT' || role === 'TEAM_MEMBER';
   const isAdmin = role === 'ADMIN';
-  const canManage = role === 'ADMIN' || role === 'TEAM_MEMBER';
+  const canManage = role === 'ADMIN';
   const [date, setDate] = useState(new Date());
   const [items, setItems] = useState<any[]>([]);
   const [clients, setClients] = useState<any[]>([]);
@@ -23,6 +23,7 @@ export default function Shoots() {
   const [view, setView] = useState('month');
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<any>(null);
+  const [viewing, setViewing] = useState<any>(null);
   const [form, setForm] = useState<any>(blank());
   const [error, setError] = useState('');
   const month = String(date.getFullYear()) + '-' + String(date.getMonth() + 1).padStart(2, '0');
@@ -39,13 +40,13 @@ export default function Shoots() {
 
   async function load() {
     try {
-      const [shoots, clientList] = await Promise.all([api(`/shoots${filter ? `?clientId=${filter}` : ''}`), api('/clients')]);
+      const [shoots, clientList] = await Promise.all([api(`/shoots${filter ? `?clientId=${filter}` : ''}`), canManage ? api('/clients') : Promise.resolve([])]);
       setItems(shoots);
-      setClients(clientList);
+      setClients(canManage ? clientList : Array.from(new Map((shoots as any[]).filter(shoot => shoot.client).map(shoot => [shoot.client.id, shoot.client])).values()));
       setError('');
     } catch (e: any) { setError(e.message); }
   }
-  useEffect(() => { load(); }, [filter]);
+  useEffect(() => { if (role) void load(); }, [filter, role]);
 
   const first = new Date(date.getFullYear(), date.getMonth(), 1);
   const offset = (first.getDay() + 6) % 7;
@@ -61,6 +62,10 @@ export default function Shoots() {
     setEditing(item);
     setForm({ ...item, clientId: item.clientId || item.client?.id || '', date: dateValue(item.date), startTime: item.startTime ?? '', endTime: item.endTime ?? '' });
     setOpen(true);
+  }
+  function openShoot(item: any) {
+    if (canManage) edit(item);
+    else setViewing(item);
   }
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -91,10 +96,21 @@ export default function Shoots() {
     <div className="panel p-4 calendar-export-panel"><div className="flex flex-wrap justify-between items-center gap-3 mb-4 calendar-toolbar"><div className="calendar-month-controls flex items-center gap-3"><button className="btn btn-light !p-2" onClick={() => setDate(new Date(date.getFullYear(), date.getMonth() - 1, 1))}><ChevronLeft size={17}/></button><h2 className="text-xl font-extrabold min-w-40">{date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</h2><button className="btn btn-light !p-2" onClick={() => setDate(new Date(date.getFullYear(), date.getMonth() + 1, 1))}><ChevronRight size={17}/></button><button className="text-xs font-bold text-brand ml-1" onClick={() => setDate(new Date())}>Today</button></div><div className="flex flex-wrap gap-2">{canManage&&<select aria-label="Filter by client" className="field !w-auto !py-2 text-xs" value={filter} onChange={e => setFilter(e.target.value)}><option value="">All clients</option>{clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}<select aria-label="Calendar view" className="field !w-auto !py-2 text-xs" value={view} onChange={e => setView(e.target.value)}><option value="month">Month</option><option value="list">List</option></select></div></div>
       {view === 'month' ? <><div className="calendar-scroll" role="region" aria-label="Monthly calendar" tabIndex={0}><div className="calendar-weekdays grid grid-cols-7 text-center text-[10px] uppercase tracking-widest font-extrabold text-slate-400 mb-2">{['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(x => <div key={x}>{x}</div>)}</div><div className="calendar-grid">{cells.map((n, i) => <div className={'calendar-cell ' + (canManage && n > 0 && n <= days ? 'cursor-pointer' : '')} key={i} onClick={event => {
         if (canManage && n > 0 && n <= days && !(event.target as HTMLElement).closest('button')) startCreate(n);
-      }} style={{ background: n < 1 || n > days ? '#fafbfc' : 'white' }}>{n > 0 && n <= days && <><div className={`text-xs font-bold mb-2 ${new Date().toDateString() === new Date(date.getFullYear(), date.getMonth(), n).toDateString() ? 'text-brand' : ''}`}>{canManage ? <button type="button" className="hover:underline" aria-label={'Schedule shoot for ' + month + '-' + String(n).padStart(2, '0')} onClick={() => startCreate(n)}>{n}</button> : n}</div><div className="space-y-1">{dayItems(n).slice(0, 3).map(item => <button disabled={isClient} key={item.id} onClick={() => edit(item)} className="event-title rounded-md px-1.5 py-1 text-[10px] font-bold truncate w-full text-left" style={{ background: (item.client?.color || '#7567F8') + '18', color: item.client?.color || '#7567F8' }} title={`${item.client?.name}: ${item.title}`}><span className="mr-1"></span><span className="print-only">{item.client?.name}: </span>{item.title}</button>)}{dayItems(n).length > 3 && <div className="text-[9px] text-slate-400 print-hide">+{dayItems(n).length - 3} more</div>}{dayItems(n).slice(3).map(item => <div key={item.id} className="print-only text-[9px] font-semibold" style={{ color: item.client?.color }}>{item.startTime} {item.client?.name}: {item.title}</div>)}</div></>}</div>)}</div></div></> : <div>{items.filter(i => dateValue(i.date).startsWith(month)).map(i => <button disabled={isClient} key={i.id} onClick={() => edit(i)} className="w-full text-left py-4 border-t border-slate-100 flex flex-wrap gap-3 items-center sm:flex-nowrap sm:gap-4"><div className="w-10 shrink-0 text-center sm:w-12"><div className="text-xl font-extrabold">{new Date(i.date).getDate()}</div><div className="text-[9px] uppercase text-slate-400">{new Date(i.date).toLocaleDateString('en', { month: 'short' })}</div></div><div className="w-1 h-10 rounded" style={{ background: i.client?.color || '#7567F8' }}/><div className="calendar-list-copy flex-1"><b className="text-sm">{i.title}</b><p className="text-xs text-slate-400 mt-1">{i.client?.name} · {i.startTime || 'Time TBD'}{i.endTime ? ` – ${i.endTime}` : ''} · {i.location || 'Location TBD'}</p><div className="print-only text-xs text-slate-500 mt-1">{i.crew && <>Crew: {i.crew}</>}{i.shotList && <> · Shot list: {i.shotList}</>}</div></div><Camera size={17} className="text-slate-300"/></button>)}</div>}
+      }} style={{ background: n < 1 || n > days ? '#fafbfc' : 'white' }}>{n > 0 && n <= days && <><div className={`text-xs font-bold mb-2 ${new Date().toDateString() === new Date(date.getFullYear(), date.getMonth(), n).toDateString() ? 'text-brand' : ''}`}>{canManage ? <button type="button" className="hover:underline" aria-label={'Schedule shoot for ' + month + '-' + String(n).padStart(2, '0')} onClick={() => startCreate(n)}>{n}</button> : n}</div><div className="space-y-1">{dayItems(n).slice(0, 3).map(item => <button key={item.id} onClick={() => openShoot(item)} className="event-title rounded-md px-1.5 py-1 text-[10px] font-bold truncate w-full text-left" style={{ background: (item.client?.color || '#7567F8') + '18', color: item.client?.color || '#7567F8' }} title={`${item.client?.name}: ${item.title}`}><span className="mr-1"></span><span className="print-only">{item.client?.name}: </span>{item.title}</button>)}{dayItems(n).length > 3 && <div className="text-[9px] text-slate-400 print-hide">+{dayItems(n).length - 3} more</div>}{dayItems(n).slice(3).map(item => <div key={item.id} className="print-only text-[9px] font-semibold" style={{ color: item.client?.color }}>{item.startTime} {item.client?.name}: {item.title}</div>)}</div></>}</div>)}</div></div></> : <div>{items.filter(i => dateValue(i.date).startsWith(month)).map(i => <button key={i.id} onClick={() => openShoot(i)} className="w-full text-left py-4 border-t border-slate-100 flex flex-wrap gap-3 items-center sm:flex-nowrap sm:gap-4"><div className="w-10 shrink-0 text-center sm:w-12"><div className="text-xl font-extrabold">{new Date(i.date).getDate()}</div><div className="text-[9px] uppercase text-slate-400">{new Date(i.date).toLocaleDateString('en', { month: 'short' })}</div></div><div className="w-1 h-10 rounded" style={{ background: i.client?.color || '#7567F8' }}/><div className="calendar-list-copy flex-1"><b className="text-sm">{i.title}</b><p className="text-xs text-slate-400 mt-1">{i.client?.name} · {i.startTime || 'Time TBD'}{i.endTime ? ` – ${i.endTime}` : ''} · {i.location || 'Location TBD'}</p><div className="print-only text-xs text-slate-500 mt-1">{i.crew && <>Crew: {i.crew}</>}{i.shotList && <> · Shot list: {i.shotList}</>}</div></div><Camera size={17} className="text-slate-300"/></button>)}</div>}
     </div>
     {view === 'month' && <div className="flex flex-wrap gap-4 mt-4 text-[10px] text-slate-500">{clients.map(c => <span key={c.id} className="flex min-w-0 max-w-full items-center gap-2"><i className="h-2 w-2 shrink-0 rounded-full" style={{ background: c.color || '#7567F8' }}/><span className="min-w-0 [overflow-wrap:anywhere]">{c.name}</span></span>)}</div>}
     {!items.length && <div className="panel p-12 mt-4 text-center text-slate-400">No shoots scheduled yet.</div>}
     {open && canManage && <Modal title={editing ? 'Edit shoot day' : 'Schedule a shoot day'} onClose={() => { setOpen(false); setEditing(null); }}><form onSubmit={save} className="grid sm:grid-cols-2 gap-4"><div className="sm:col-span-2"><label className="label">Shoot title</label><input className="field" required value={form.title} onChange={e => setForm({ ...form, title: e.target.value })}/></div><div><label className="label">Client</label><select className="field" required value={form.clientId} onChange={e => setForm({ ...form, clientId: e.target.value })}><option value="">Select client</option>{clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div><div><label className="label">Date</label><input type="date" className="field" required value={form.date} onChange={e => setForm({ ...form, date: e.target.value })}/></div>{[['startTime','Start time (optional)'],['endTime','End time (optional)'],['location','Location'],['crew','Crew']].map(([k,l]) => <div key={k}><label className="label">{l}</label><input className="field" type={k.includes('Time') ? 'time' : 'text'} value={form[k]} onChange={e => setForm({ ...form, [k]: e.target.value })}/></div>)}<div className="sm:col-span-2"><label className="label">Shot list</label><textarea rows={3} className="field" value={form.shotList} onChange={e => setForm({ ...form, shotList: e.target.value })}/></div><div className="sm:col-span-2"><label className="label">Production notes</label><textarea rows={2} className="field" value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })}/></div><div className="sm:col-span-2 flex gap-2">{editing && isAdmin && <button type="button" className="btn btn-light text-red-600" onClick={remove}>Delete</button>}<button className="btn btn-primary flex-1">{editing ? 'Save changes' : 'Save shoot day'}</button></div></form></Modal>}
+    {viewing && <Modal title={viewing.title} onClose={() => setViewing(null)}>
+      <dl className="grid gap-4 text-sm sm:grid-cols-2">
+        <div><dt className="label">Client</dt><dd>{viewing.client?.name || '—'}</dd></div>
+        <div><dt className="label">Date</dt><dd>{fmtDate(viewing.date)}</dd></div>
+        <div><dt className="label">Time</dt><dd>{viewing.startTime || 'Time TBD'}{viewing.endTime ? ` – ${viewing.endTime}` : ''}</dd></div>
+        <div><dt className="label">Location</dt><dd>{viewing.location || 'Location TBD'}</dd></div>
+        {viewing.crew && <div className="sm:col-span-2"><dt className="label">Crew</dt><dd className="whitespace-pre-wrap">{viewing.crew}</dd></div>}
+        {viewing.shotList && <div className="sm:col-span-2"><dt className="label">Shot list</dt><dd className="whitespace-pre-wrap">{viewing.shotList}</dd></div>}
+        {viewing.notes && <div className="sm:col-span-2"><dt className="label">Production notes</dt><dd className="whitespace-pre-wrap">{viewing.notes}</dd></div>}
+      </dl>
+    </Modal>}
   </div></AppShell>;
 }

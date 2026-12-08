@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import Modal from '@/components/modal';
 import { api } from '@/lib/api';
-import { departments, maxTaskAttachmentBytes, priorities, statuses, taskTypes, type StaffAccount, type StaffTask } from '@/lib/staff-tasks';
+import { departmentChoices, maxTaskAttachmentBytes, priorities, statuses, taskTypes, type StaffAccount, type StaffTask } from '@/lib/staff-tasks';
 
 export function TaskOptions({ options }: { options: Record<string, string> }) {
   return <>{Object.entries(options).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</>;
@@ -29,7 +29,7 @@ export function TaskForm({ task, onSaved, onClose }: {
   useEffect(() => {
     const controller = new AbortController();
     api<StaffAccount[]>('/staff-tasks/assignees', { signal: controller.signal })
-      .then(setAssignees)
+      .then(people => setAssignees(people.filter(person => person.role === 'TEAM_MEMBER')))
       .catch(cause => { if (!controller.signal.aborted) setListError(cause.message); });
     return () => controller.abort();
   }, []);
@@ -98,7 +98,7 @@ export function TaskForm({ task, onSaved, onClose }: {
           <span className="label">Department</span>
           <select name="department" className="field" defaultValue={task?.department ?? ''} required>
             <option value="" disabled>Choose a department</option>
-            <TaskOptions options={departments}/>
+            <TaskOptions options={departmentChoices}/>
           </select>
         </label>
         <label>
@@ -171,7 +171,7 @@ export function StaffAccountForm({ onSaved, onClose }: { onSaved: (account: Staf
       </label>
       <div className="grid gap-4 sm:grid-cols-2">
         <label><span className="label">Designation</span><input name="designation" className="field" maxLength={120} placeholder="Video editor"/></label>
-        <label><span className="label">Department</span><select name="department" className="field"><option value="">Choose department</option><TaskOptions options={departments}/></select></label>
+        <label><span className="label">Department</span><select name="department" className="field"><option value="">Choose department</option><TaskOptions options={departmentChoices}/></select></label>
         <label><span className="label">Phone</span><input name="phone" type="tel" className="field" maxLength={30}/></label>
         <label><span className="label">Joined date</span><input name="joinedDate" type="date" className="field"/></label>
       </div>

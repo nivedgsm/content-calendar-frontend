@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import AppShell from '@/components/app-shell';
 import Modal from '@/components/modal';
+import OptionalImageUpload from '@/components/optional-image-upload';
 import { api } from '@/lib/api';
 import { useUserRole } from '@/lib/use-user-role';
 import { Plus, Search, Users, Copy, Trash2 } from 'lucide-react';
@@ -204,14 +205,8 @@ export default function Clients() {
 
                 <div className="flex justify-between">
 
-                  <div
-                    className="w-11 h-11 rounded-2xl flex items-center justify-center text-white font-extrabold"
-                    style={{ background: c.color }}
-                  >
-                    {(c.brandName || c.name)
-                      .slice(0, 1)
-                      .toUpperCase()}
-                  </div>
+                  {c.logoUrl ? <img src={c.logoUrl} alt={`${c.name} logo`} className="h-11 w-11 rounded-2xl object-cover"/>
+                    : <div className="w-11 h-11 rounded-2xl flex items-center justify-center text-white font-extrabold" style={{ background: c.color }}>{(c.brandName || c.name).slice(0, 1).toUpperCase()}</div>}
 
                   <div className="flex gap-2">
 
@@ -263,6 +258,7 @@ export default function Clients() {
                 <p className="text-xs text-slate-500 mt-1">
                   {c.industry || 'Industry not set'} · {c.email || 'No email'}
                 </p>
+                {role === 'ADMIN' && <div className="mt-4"><OptionalImageUpload label="Client logo" url={c.logoUrl ?? null} endpoint={`/profile-images/clients/${c.id}`} onSaved={logoUrl => setItems(current => current.map(item => item.id === c.id ? { ...item, logoUrl } : item))}/></div>}
 
                 <div className="grid grid-cols-2 gap-3 mt-5 pt-4 border-t border-slate-100">
 

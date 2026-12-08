@@ -1,8 +1,9 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Globe, Mail, MapPin, Phone, Plus, Printer, Trash2 } from 'lucide-react';
 import AppShell from '@/components/app-shell';
+import { api } from '@/lib/api';
 import styles from './invoice.module.css';
 
 const brandName = 'Global Studio Media';
@@ -33,13 +34,34 @@ function amountInPaise(line: ReturnType<typeof blankLine>) {
 
 export default function InvoicesPage() {
   const [fields, setFields] = useState(initialFields);
+  const [lastInvoiceNumber, setLastInvoiceNumber] = useState<string | null>(null);
+  const [numberError, setNumberError] = useState('');
+  const [saving, setSaving] = useState(false);
   const [lines, setLines] = useState(() => [blankLine(1)]);
   const total = lines.reduce((sum, line) => sum + amountInPaise(line), 0);
   const invoiceDate = fields.date ? dateFormat.format(new Date(fields.date + 'T00:00:00Z')) : '';
 
-  function printInvoice(event: FormEvent<HTMLFormElement>) {
+  useEffect(() => {
+    api<{ lastInvoiceNumber: string | null }>('/media-company')
+      .then(company => setLastInvoiceNumber(company.lastInvoiceNumber))
+      .catch(cause => setNumberError(cause instanceof Error ? cause.message : 'Could not load the last invoice number.'));
+  }, []);
+
+  async function printInvoice(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    window.print();
+    setSaving(true);
+    setNumberError('');
+    try {
+      const saved = await api<{ number: string }>('/media-company/invoice-number', {
+        method: 'PUT', body: JSON.stringify({ number: fields.number }),
+      });
+      setLastInvoiceNumber(saved.number);
+      window.print();
+    } catch (cause) {
+      setNumberError(cause instanceof Error ? cause.message : 'Could not save the invoice number.');
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -55,7 +77,8 @@ export default function InvoicesPage() {
                   <span className="label">{label}</span>
                   {type === 'multiline'
                     ? <textarea className="field" rows={2} required value={fields[key]} onChange={event => setFields({ ...fields, [key]: event.target.value })}/>
-                    : <input className="field" type={type} required value={fields[key]} onChange={event => setFields({ ...fields, [key]: event.target.value })}/>}
+                    : <input className="field" type={type} required maxLength={key === 'number' ? 100 : undefined} value={fields[key]} onChange={event => setFields({ ...fields, [key]: event.target.value })}/>}
+                  {key === 'number' && <span className="mt-1 block text-xs text-slate-600">Last used: <strong>{lastInvoiceNumber || 'No invoice number saved yet'}</strong></span>}
                 </label>;
               })}
             </fieldset>
@@ -92,7 +115,8 @@ export default function InvoicesPage() {
                 <Plus size={16}/> Add item
               </button>
             </fieldset>
-            <button type="submit" className="btn btn-primary w-full"><Printer size={17}/> Print / Save as PDF</button>
+            {numberError && <p role="alert" className="text-sm text-red-700">{numberError}</p>}
+            <button type="submit" disabled={saving} className="btn btn-primary w-full disabled:opacity-50"><Printer size={17}/> {saving ? 'Saving number…' : 'Print / Save as PDF'}</button>
           </form>
 
           <div className={styles.preview}>

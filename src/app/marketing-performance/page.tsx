@@ -84,6 +84,7 @@ export default function MarketingPerformance() {
   const [editing, setEditing] = useState<MarketingActivity | null>(null);
   const [duplicating, setDuplicating] = useState(false);
   const [selected, setSelected] = useState<MarketingActivity | null>(null);
+  const [activeListOpen, setActiveListOpen] = useState(false);
   const [form, setForm] = useState(() => blank());
   const runDays = campaignDays(form.uploadedAt, form.takenDownAt, new Date());
   const calculatedSpend = form.spend !== '' && runDays > 0
@@ -145,11 +146,12 @@ export default function MarketingPerformance() {
 
   const totalSpend = items.reduce((total, item) => total + periodSpend(item), 0);
 
-  const activeCount = useMemo(() => {
+  const activeItems = useMemo(() => {
     const now = Date.now();
     return items.filter(item => new Date(item.uploadedAt).getTime() <= now
-      && (!item.takenDownAt || new Date(item.takenDownAt).getTime() > now)).length;
+      && (!item.takenDownAt || new Date(item.takenDownAt).getTime() > now));
   }, [items]);
+  const activeCount = activeItems.length;
 
   function eventsForDay(day: number) {
     const key = dateKey(new Date(date.getFullYear(), date.getMonth(), day));
@@ -397,7 +399,7 @@ export default function MarketingPerformance() {
 
       <div className="grid sm:grid-cols-3 gap-3 mb-5">
         <div className="panel p-4"><div className="text-xs font-bold text-slate-500">Estimated ad spend</div><div className="text-2xl font-extrabold mt-2">{loading || error ? '\u2014' : marketingCurrency.format(totalSpend)}</div><div className="text-xs text-slate-500 mt-1">{dateKey(from)} to {dateKey(new Date(until.getFullYear(), until.getMonth(), until.getDate() - 1))}</div></div>
-        <div className="panel p-4"><div className="text-xs font-bold text-slate-500">Currently active</div><div className="text-2xl font-extrabold mt-2">{activeCount}</div></div>
+        <button type="button" className="panel p-4 text-left hover:border-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand" onClick={() => setActiveListOpen(true)} aria-label={`Show ${activeCount} currently active ads`}><div className="text-xs font-bold text-slate-500">Currently active</div><div className="text-2xl font-extrabold mt-2">{activeCount}</div><div className="mt-1 text-xs font-bold text-brand">View active ads</div></button>
         <div className="panel p-4"><div className="text-xs font-bold text-slate-500">Creatives in this period</div><div className="text-2xl font-extrabold mt-2">{items.length}</div></div>
       </div>
 
@@ -566,6 +568,11 @@ export default function MarketingPerformance() {
           <button disabled={busy} className="btn btn-primary ml-auto">{busy ? <><UploadCloud size={15}/> Saving...</> : editing ? 'Save changes' : 'Save creative'}</button>
         </div>
       </form>
+    </Modal>}
+
+    {activeListOpen && <Modal title={`Currently active ads (${activeCount})`} onClose={() => setActiveListOpen(false)}>
+      {activeItems.length ? <ul className="divide-y divide-slate-100">{activeItems.map(item => <li key={item.id}><button type="button" className="block w-full py-3 text-left hover:bg-slate-50" onClick={() => { setActiveListOpen(false); setSelected(item); }}><span className="block font-bold text-slate-800">{item.creativeName}</span><span className="mt-1 block text-xs text-slate-600">{item.client?.name || 'Client'} · {platforms.find(platform => platform[0] === item.platform)?.[1] || item.platform} · Started {fmtDate(item.uploadedAt)}</span></button></li>)}</ul>
+        : <p className="text-sm text-slate-600">No ads are currently active in this period.</p>}
     </Modal>}
 
     {selected && <Modal title="Ad creative details" onClose={() => setSelected(null)}>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Bell, CheckCheck, LoaderCircle } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -32,24 +32,60 @@ export default function NotificationsBell() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState('');
+  const knownIds = useRef<Set<string> | null>(null);
+  const audio = useRef<AudioContext | null>(null);
+
+  const playAssignmentSound = useCallback(async () => {
+    try {
+      const context = audio.current ?? new AudioContext();
+      audio.current = context;
+      await context.resume();
+      const start = context.currentTime;
+      for (const [offset, frequency] of [[0, 660], [0.16, 880]]) {
+        const tone = context.createOscillator();
+        const volume = context.createGain();
+        tone.type = 'sine';
+        tone.frequency.value = frequency;
+        volume.gain.setValueAtTime(0, start + offset);
+        volume.gain.linearRampToValueAtTime(0.12, start + offset + 0.02);
+        volume.gain.exponentialRampToValueAtTime(0.001, start + offset + 0.22);
+        tone.connect(volume).connect(context.destination);
+        tone.start(start + offset);
+        tone.stop(start + offset + 0.23);
+      }
+    } catch { /* Audio may be blocked until the user interacts with the page. */ }
+  }, []);
 
   const load = useCallback(async () => {
     try {
       const result = await api<{ items: NotificationItem[]; unreadCount: number }>('/notifications');
+      if (knownIds.current && result.items.some(item => !item.readAt && !knownIds.current!.has(item.id)
+        && (item.type === 'TASK_ASSIGNED' || item.type === 'SHOOT_TASK_ASSIGNED'))) {
+        void playAssignmentSound();
+      }
+      knownIds.current = new Set(result.items.map(item => item.id));
       setItems(result.items);
       setUnreadCount(result.unreadCount);
       setError('');
     } catch (e: any) {
       setError(e.message || 'Could not load notifications.');
     } finally { setLoading(false); }
-  }, []);
+  }, [playAssignmentSound]);
 
   useEffect(() => {
+    const unlockAudio = () => {
+      if (!audio.current) audio.current = new AudioContext();
+      void audio.current.resume().catch(() => {});
+    };
+    window.addEventListener('pointerdown', unlockAudio, { once: true });
+    window.addEventListener('keydown', unlockAudio, { once: true });
     load();
-    const timer = window.setInterval(load, 60000);
+    const timer = window.setInterval(load, 30000);
     const onFocus = () => load();
     window.addEventListener('focus', onFocus);
-    return () => { window.clearInterval(timer); window.removeEventListener('focus', onFocus); };
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', onFocus);
+      window.removeEventListener('pointerdown', unlockAudio); window.removeEventListener('keydown', unlockAudio);
+      void audio.current?.close().catch(() => {}); audio.current = null; };
   }, [load]);
 
   async function markAllRead() {

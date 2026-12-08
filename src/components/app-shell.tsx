@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { BarChart3, CalendarDays, ClipboardList, FileText, LayoutDashboard, LogOut, Settings, Users, Video, type LucideIcon } from 'lucide-react';
+import { BarChart3, CalendarDays, ClipboardList, FileText, LayoutDashboard, LogOut, Settings, UserRound, Users, Video, type LucideIcon } from 'lucide-react';
 import NotificationsBell from '@/components/notifications-bell';
 import { API_BASE, api } from '@/lib/api';
 
@@ -22,6 +22,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const router = useRouter();
   const [role, setRole] = useState('');
+  const [staffName, setStaffName] = useState('');
+  const [accountEmail, setAccountEmail] = useState('');
+  const [accountImage, setAccountImage] = useState<string | null>(null);
+  const [staffDepartment, setStaffDepartment] = useState<string | null | undefined>(undefined);
   const [companyName, setCompanyName] = useState('');
   const [superAdmin, setSuperAdmin] = useState(false);
   const [selectedCompanyId, setSelectedCompanyId] = useState('');
@@ -32,8 +36,15 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const restrictedPage = role === 'CLIENT'
     ? ['/clients', '/settings', '/invoices', '/tasks', '/task-calendar', '/employees', '/work-logs'].includes(path)
     : role === 'TEAM_MEMBER'
-      ? !['/dashboard', '/tasks', '/task-calendar', '/work-logs'].includes(path)
+      ? !['/dashboard', '/tasks', '/task-calendar', '/work-logs', '/profile'].includes(path) && !(path === '/shoots' && (staffDepartment === undefined || staffDepartment === 'PRODUCTION'))
       : false;
+
+  useEffect(() => {
+    if (role !== 'TEAM_MEMBER' && role !== 'CLIENT') return;
+    api<{ name: string; email: string; department: string | null; avatarUrl: string | null; client: { logoUrl: string | null } | null }>('/account-profile')
+      .then(profile => { setStaffName(profile.name); setAccountEmail(profile.email); setAccountImage(role === 'CLIENT' ? profile.client?.logoUrl ?? null : profile.avatarUrl); if (role === 'TEAM_MEMBER') setStaffDepartment(profile.department); })
+      .catch(() => { if (role === 'TEAM_MEMBER') setStaffDepartment(null); });
+  }, [role]);
 
   useEffect(() => {
     try {
@@ -46,6 +57,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         return;
       }
       setRole(user.role);
+      setStaffName(user.name || 'Staff member');
+      setAccountEmail(user.email || '');
       setSuperAdmin(user.superAdmin === true);
       setSelectedCompanyId(user.agencyId || '');
     } catch {
@@ -57,6 +70,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       setAuthChecked(true);
     }
   }, [router]);
+
+  useEffect(() => {
+    const onUpdate = (event: Event) => { const profile = (event as CustomEvent<{ name: string; avatarUrl?: string | null }>).detail; setStaffName(profile.name); if (profile.avatarUrl !== undefined) setAccountImage(profile.avatarUrl); };
+    window.addEventListener('account-profile-updated', onUpdate);
+    return () => window.removeEventListener('account-profile-updated', onUpdate);
+  }, []);
 
   useEffect(() => {
     if (restrictedPage) router.replace('/dashboard');
@@ -116,7 +135,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     router.replace('/login');
   }
 
-  const links: readonly NavItem[] = role === 'CLIENT' ? clientLinks : role === 'TEAM_MEMBER' ? staffLinks : adminLinks;
+  const links: readonly NavItem[] = role === 'CLIENT' ? clientLinks : role === 'TEAM_MEMBER'
+    ? staffDepartment === 'PRODUCTION' ? [...staffLinks, ['/shoots', 'Shoot calendar', Video]] : staffLinks : adminLinks;
   if (!authChecked || !role) return <div className="min-h-screen grid place-items-center text-sm text-slate-400">Loading workspace...</div>;
   if (restrictedPage) return <div className="min-h-screen grid place-items-center text-sm text-slate-400">Opening your workspace...</div>;
 
@@ -160,8 +180,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         <nav aria-label="Workspace navigation">{links.map(([href, label, Icon]) => <Link key={href} href={href} className={'nav-link ' + (path === href ? 'active' : '')}><Icon size={18}/><span className="nav-label">{label}</span></Link>)}</nav></>}
       <div className="mt-auto">
         {role === 'ADMIN' && <Link href="/settings" className="nav-link"><Settings size={18}/><span className="nav-label">Settings</span></Link>}
+        {(role === 'TEAM_MEMBER' || role === 'CLIENT') && <Link href="/profile" className={'nav-link ' + (path === '/profile' ? 'active' : '')}><UserRound size={18}/><span className="nav-label">Profile settings</span></Link>}
         <button onClick={logout} className="nav-link w-full"><LogOut size={18}/><span className="nav-label">Sign out</span></button>
-        <div className="mt-5 rounded-xl bg-[#24283e] p-3 nav-label"><div className="break-words text-xs font-bold">{role === 'CLIENT' ? 'Client workspace' : companyName || 'Media company'}</div><div className="mt-1 text-[10px] text-slate-400">{role === 'ADMIN' ? 'Media company workspace' : 'My workspace'}</div></div>
+        {(role === 'TEAM_MEMBER' || role === 'CLIENT') ? <Link href="/profile" className="mt-5 flex items-center gap-3 rounded-xl bg-[#24283e] p-3 nav-label hover:bg-[#303650]" aria-label={`${staffName}, profile settings`}>{accountImage ? <img src={accountImage} alt="" className="h-9 w-9 shrink-0 rounded-full object-cover"/> : <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#39405b] text-xs font-bold">{staffName.slice(0, 1).toUpperCase()}</span>}<span className="min-w-0"><span className="block break-words text-xs font-bold">{staffName}</span><span className="mt-1 block break-all text-[10px] text-slate-400">{accountEmail}</span><span className="mt-1 block text-[10px] text-slate-400">{role === 'CLIENT' ? 'Client' : 'Staff'} · Profile settings</span></span></Link>
+          : <div className="mt-5 rounded-xl bg-[#24283e] p-3 nav-label"><div className="break-words text-xs font-bold">{companyName || 'Media company'}</div><div className="mt-1 text-[10px] text-slate-400">Media company workspace</div></div>}
       </div>
     </aside>
     <main className="main-area">
@@ -184,6 +206,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             </Link>
           ))}
           {role === 'ADMIN' && <Link href="/settings" aria-current={path === '/settings' ? 'page' : undefined} className={'mobile-nav-link ' + (path === '/settings' ? 'active' : '')}><Settings size={17}/><span>Settings</span></Link>}
+          {(role === 'TEAM_MEMBER' || role === 'CLIENT') && <Link href="/profile" aria-current={path === '/profile' ? 'page' : undefined} className={'mobile-nav-link ' + (path === '/profile' ? 'active' : '')}><UserRound size={17}/><span>Profile</span></Link>}
         </nav>
       </div>
       {children}

@@ -4,7 +4,11 @@ export const departments = {
   TECH: 'Tech',
   CINEMATOGRAPHY: 'Cinematography',
   STUDIOS: 'Studios',
+  PRODUCTION: 'Production',
+  EDITORIAL: 'Editorial',
 };
+
+export const departmentChoices = { TECH: 'Tech', EDITORIAL: 'Editorial', PRODUCTION: 'Production' };
 
 export const priorities = { URGENT: 'Urgent', HIGH: 'High', MEDIUM: 'Medium', LOW: 'Low' };
 export const statuses = {
@@ -19,7 +23,7 @@ export const attachmentKinds = { REFERENCE: 'Reference file', FINAL: 'Final file
 export const maxTaskAttachmentBytes = 4 * 1024 * 1024;
 
 type Person = { id: string; name: string };
-export type StaffAccount = Person & { email: string; role: 'ADMIN' | 'TEAM_MEMBER'; designation: string | null; department: keyof typeof departments | null; phone: string | null; joinedDate: string | null };
+export type StaffAccount = Person & { email: string; role: 'ADMIN' | 'TEAM_MEMBER'; designation: string | null; department: keyof typeof departments | null; phone: string | null; joinedDate: string | null; avatarUrl: string | null };
 export type StaffTask = {
   id: string;
   title: string;
