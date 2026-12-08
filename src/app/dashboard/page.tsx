@@ -5,9 +5,12 @@ import { useEffect, useState } from 'react';
 import AppShell from '@/components/app-shell';
 import { api, fmtDate } from '@/lib/api';
 import { adSpendGstNotice, formatMarketingMetrics, marketingImageUrls, type MarketingActivity } from '@/lib/marketing-performance';
-import { Users, CalendarDays, Video, ArrowUpRight, Plus, BarChart3, IndianRupee } from 'lucide-react';
+import { Users, CalendarDays, Video, ArrowUpRight, Plus, BarChart3, IndianRupee, ClipboardList, FileText } from 'lucide-react';
 import Link from 'next/link';
 import StaffOverview from '@/components/staff-overview';
+import { priorities, statuses, taskDateTime, type StaffTask } from '@/lib/staff-tasks';
+
+type RecentWorkLog = { id: string; workDate: string; summary: string; user: { name: string }; task: { title: string } | null };
 
 export default function Dashboard() {
   const [data, setData] = useState<any>(null);
@@ -17,6 +20,9 @@ export default function Dashboard() {
   const [recentMarketing, setRecentMarketing] = useState<MarketingActivity[] | null>(null);
   const [marketingError, setMarketingError] = useState('');
   const [summaryError, setSummaryError] = useState('');
+  const [staffTasks, setStaffTasks] = useState<StaffTask[] | null>(null);
+  const [workLogs, setWorkLogs] = useState<RecentWorkLog[] | null>(null);
+  const [staffError, setStaffError] = useState('');
 
   useEffect(() => {
     let currentUser: { role?: string; name?: string } = {};
@@ -45,12 +51,22 @@ export default function Dashboard() {
         });
     }
 
+    if (currentUser.role === 'ADMIN') {
+      Promise.all([api<StaffTask[]>('/staff-tasks', { signal }), api<RecentWorkLog[]>('/work-logs', { signal })])
+        .then(([tasks, logs]) => { setStaffTasks(tasks); setWorkLogs(logs); })
+        .catch(e => { if (!signal.aborted) setStaffError(e.message || 'Could not load team activity.'); });
+    }
+
     return () => controller.abort();
   }, []);
 
   const clientView = user.role === 'CLIENT';
   if (user.role === 'TEAM_MEMBER') return <AppShell><StaffOverview name={user.name}/></AppShell>;
   const now = new Date();
+  const openTasks = staffTasks?.filter(task => task.status !== 'COMPLETED') ?? [];
+  const dueTasks = [...openTasks].sort((a, b) => a.deadline.localeCompare(b.deadline)).slice(0, 5);
+  const overdueTasks = openTasks.filter(task => new Date(task.deadline).getTime() < now.getTime());
+  const reviewTasks = openTasks.filter(task => task.status === 'REVIEW');
 
   const formatRupees = new Intl.NumberFormat('en-IN', {
     style: 'currency',
@@ -117,6 +133,33 @@ export default function Dashboard() {
             )}
           </Link>
         </div>
+
+        {!clientView && <div className="mb-7 space-y-5">
+          {staffError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{staffError}</p>}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {([['Open tasks', openTasks.length, '/tasks'], ['Overdue tasks', overdueTasks.length, '/tasks'], ['In review', reviewTasks.length, '/tasks'], ['Work log entries', workLogs?.length ?? 0, '/work-logs']] as const).map(([label, count, href]) =>
+              <Link key={label} href={href} className="panel stat-card transition-colors hover:bg-slate-50">
+                <div className="text-xs font-bold text-slate-500">{label}</div>
+                <div className="mt-4 text-3xl font-extrabold">{staffTasks && workLogs ? count : '—'}</div>
+              </Link>)}
+          </div>
+          <div className="grid gap-5 xl:grid-cols-2">
+            <section className="panel overflow-hidden">
+              <div className="flex items-center justify-between gap-3 border-b border-slate-100 p-5"><h2 className="flex items-center gap-2 text-lg font-extrabold"><ClipboardList size={19} className="text-brand"/> Upcoming staff tasks</h2><Link href="/tasks" className="text-sm font-bold text-brand">All tasks</Link></div>
+              {!staffTasks ? <p className="p-5 text-sm text-slate-500">{staffError ? 'Team activity unavailable.' : 'Loading tasks…'}</p> : !dueTasks.length ? <p className="p-5 text-sm text-slate-500">No open tasks.</p> : dueTasks.map(task =>
+                <Link key={task.id} href={`/tasks?task=${encodeURIComponent(task.id)}`} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3 hover:bg-slate-50">
+                  <span className="min-w-0"><span className="block truncate text-sm font-bold">{task.title}</span><span className="text-xs text-slate-600">{task.assignee?.name ?? 'Unassigned'} · {priorities[task.priority]} · {statuses[task.status]}</span></span>
+                  <time className="text-xs font-semibold text-slate-600" dateTime={task.deadline}>{taskDateTime.format(new Date(task.deadline))}</time>
+                </Link>)}
+            </section>
+            <section className="panel overflow-hidden">
+              <div className="flex items-center justify-between gap-3 border-b border-slate-100 p-5"><h2 className="flex items-center gap-2 text-lg font-extrabold"><FileText size={19} className="text-brand"/> Recent work logs</h2><Link href="/work-logs" className="text-sm font-bold text-brand">All logs</Link></div>
+              {!workLogs ? <p className="p-5 text-sm text-slate-500">{staffError ? 'Team activity unavailable.' : 'Loading work logs…'}</p> : !workLogs.length ? <p className="p-5 text-sm text-slate-500">No work logs yet.</p> : workLogs.slice(0, 5).map(log =>
+                <div key={log.id} className="border-b border-slate-100 px-5 py-3"><div className="flex flex-wrap justify-between gap-2 text-sm"><span className="font-bold">{log.user.name}</span><time className="text-xs text-slate-600" dateTime={log.workDate}>{fmtDate(log.workDate)}</time></div><p className="mt-1 line-clamp-2 text-xs text-slate-600">{log.summary}</p></div>)}
+            </section>
+          </div>
+          <div className="flex flex-wrap gap-2"><Link href="/employees" className="btn btn-light">Employees</Link><Link href="/shoots" className="btn btn-light">Shoot calendar</Link><Link href="/marketing-performance" className="btn btn-light">Ad performance</Link><Link href="/invoices" className="btn btn-light">Invoice generator</Link></div>
+        </div>}
 
         {summaryError && <p role="alert" className="mb-4 text-sm text-red-600">{summaryError}</p>}
         {err && (
