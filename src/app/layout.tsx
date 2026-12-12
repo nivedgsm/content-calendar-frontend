@@ -1,5 +1,6 @@
 import './globals.css';
 import type { Metadata } from 'next';
+import VercelObservability from '@/components/vercel-observability';
 
 export const metadata: Metadata = {
   title: 'GSM Client Management Portal',
@@ -7,5 +8,12 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
-  return <html lang="en" suppressHydrationWarning><body>{children}</body></html>;
+  return (
+    <html lang="en" suppressHydrationWarning>
+      <body>
+        {children}
+        <VercelObservability />
+      </body>
+    </html>
+  );
 }

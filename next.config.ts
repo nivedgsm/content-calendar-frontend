@@ -1,5 +1,6 @@
 import type { NextConfig } from 'next';
 import { PHASE_DEVELOPMENT_SERVER } from 'next/constants';
+import { withBotId } from 'botid/next/config';
 
 const dashboardReadPaths = ['/dashboard/stats', '/marketing-performance', '/marketing-performance/summary'];
 
@@ -11,7 +12,7 @@ export default function config(phase: string): NextConfig {
   const backend = (configuredUrl && !isLocalApi ? configuredUrl : 'https://content-calendar-backend.vercel.app').replace(/\/$/, '');
   const apiBase = backend.endsWith('/api') ? backend : backend + '/api';
 
-  return {
+  const nextConfig: NextConfig = {
     distDir: hosted || phase === PHASE_DEVELOPMENT_SERVER ? '.next' : '.next-build',
     env: { NEXT_PUBLIC_API_READ_REWRITES: hosted ? '1' : '0' },
     async headers() {
@@ -24,10 +25,18 @@ export default function config(phase: string): NextConfig {
       }] : [];
     },
     async rewrites() {
-      return hosted ? dashboardReadPaths.map(path => ({
+      const reads = hosted ? dashboardReadPaths.map(path => ({
         source: '/backend-read' + path,
         destination: apiBase + path,
       })) : [];
+      const auth = process.env.NEXT_PUBLIC_BOTID_ENABLED === '1'
+        ? ['/auth/login', '/auth/register'].map(path => ({
+          source: '/api' + path,
+          destination: apiBase + path,
+        }))
+        : [];
+      return [...reads, ...auth];
     },
   };
+  return process.env.NEXT_PUBLIC_BOTID_ENABLED === '1' ? withBotId(nextConfig) : nextConfig;
 }

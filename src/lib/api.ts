@@ -16,6 +16,7 @@ export function token() {
 }
 
 function clearSession() {
+  invalidateReadSnapshots();
   sessionStorage.removeItem('cf_access');
   sessionStorage.removeItem('cf_refresh');
   sessionStorage.removeItem('cf_user');
@@ -23,6 +24,28 @@ function clearSession() {
 
 type ApiError = Error & { status?: number };
 let refreshing: Promise<boolean> | null = null;
+const readSnapshots = new Map<string, unknown>();
+let snapshotVersion = 0;
+
+function invalidateReadSnapshots() {
+  readSnapshots.clear();
+  snapshotVersion++;
+}
+
+export function readSnapshot<T>(path: string): T | undefined {
+  const access = token();
+  return access ? readSnapshots.get(access + ':' + path) as T | undefined : undefined;
+}
+
+export async function refreshSnapshot<T>(path: string, signal: AbortSignal): Promise<T> {
+  const access = token();
+  const version = snapshotVersion;
+  const data = await api<T>(path, { signal });
+  if (access && access === token() && version === snapshotVersion && !signal.aborted) {
+    readSnapshots.set(access + ':' + path, data);
+  }
+  return data;
+}
 
 async function refreshSession(): Promise<boolean> {
   if (!refreshing) {
@@ -59,7 +82,11 @@ async function apiResponse(path: string, options: RequestInit): Promise<Response
     && process.env.NEXT_PUBLIC_API_READ_REWRITES === '1'
     && (options.method ?? 'GET').toUpperCase() === 'GET'
     && ['/dashboard/stats', '/marketing-performance', '/marketing-performance/summary'].includes(pathname);
-  const endpoint = (useReadRewrite ? '/backend-read' : API_BASE) + apiPath;
+  const useBotIdRewrite = typeof window !== 'undefined'
+    && process.env.NEXT_PUBLIC_BOTID_ENABLED === '1'
+    && options.method?.toUpperCase() === 'POST'
+    && ['/auth/login', '/auth/register'].includes(pathname);
+  const endpoint = (useBotIdRewrite ? '/api' : useReadRewrite ? '/backend-read' : API_BASE) + apiPath;
   const send = () => {
     const headers = new Headers(options.headers);
     const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
@@ -104,6 +131,8 @@ async function apiResponse(path: string, options: RequestInit): Promise<Response
 
 export async function api<T = any>(path: string, options: RequestInit = {}): Promise<T> {
   const response = await apiResponse(path, options);
+  const method = (options.method ?? 'GET').toUpperCase();
+  if (method !== 'GET' && method !== 'HEAD') invalidateReadSnapshots();
   return response.status === 204 ? null as T : response.json();
 }
 

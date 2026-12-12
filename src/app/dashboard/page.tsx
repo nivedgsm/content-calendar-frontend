@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from 'react';
 import AppShell from '@/components/app-shell';
-import { api, fmtDate } from '@/lib/api';
+import { fmtDate, readSnapshot, refreshSnapshot } from '@/lib/api';
 import { adSpendGstNotice, formatMarketingMetrics, marketingImageUrls, type MarketingActivity } from '@/lib/marketing-performance';
 import { Users, CalendarDays, Video, ArrowUpRight, Plus, BarChart3, IndianRupee, ClipboardList, FileText } from 'lucide-react';
 import Link from 'next/link';
@@ -11,12 +11,13 @@ import StaffOverview from '@/components/staff-overview';
 import { priorities, statuses, taskDateTime, type StaffTask } from '@/lib/staff-tasks';
 
 type RecentWorkLog = { id: string; workDate: string; summary: string; user: { name: string }; task: { title: string } | null };
+type MarketingSummary = { activeCampaigns: number; spendRupees: string | number };
 
 export default function Dashboard() {
   const [data, setData] = useState<any>(null);
   const [err, setErr] = useState('');
   const [user, setUser] = useState<any>({});
-  const [marketingSummary, setMarketingSummary] = useState<{ activeCampaigns: number; spendRupees: string | number } | null>(null);
+  const [marketingSummary, setMarketingSummary] = useState<MarketingSummary | null>(null);
   const [recentMarketing, setRecentMarketing] = useState<MarketingActivity[] | null>(null);
   const [marketingError, setMarketingError] = useState('');
   const [summaryError, setSummaryError] = useState('');
@@ -33,27 +34,34 @@ export default function Dashboard() {
 
     const controller = new AbortController();
     const { signal } = controller;
+    function load<T>(path: string, update: (data: T) => void) {
+      const previous = readSnapshot<T>(path);
+      if (previous !== undefined) update(previous);
+      return refreshSnapshot<T>(path, signal).then(result => {
+        if (!signal.aborted) update(result);
+      });
+    }
+
     if (currentUser.role !== 'TEAM_MEMBER') {
-      api('/dashboard/stats', { signal })
-        .then(setData)
+      load('/dashboard/stats', setData)
         .catch(e => { if (!signal.aborted) setErr(e.message); });
     }
 
     if (currentUser.role === 'CLIENT') {
       const month = new Date().toISOString().slice(0, 7);
-      api<{ activeCampaigns: number; spendRupees: string | number }>(`/marketing-performance/summary?month=${month}`, { signal })
-        .then(setMarketingSummary)
+      load<MarketingSummary>(`/marketing-performance/summary?month=${month}`, setMarketingSummary)
         .catch(e => { if (!signal.aborted) setSummaryError(e.message || 'Could not load marketing totals.'); });
-      api<MarketingActivity[]>('/marketing-performance?limit=5', { signal })
-        .then(setRecentMarketing)
+      load<MarketingActivity[]>('/marketing-performance?limit=5', setRecentMarketing)
         .catch(e => {
           if (!signal.aborted) setMarketingError(e.message || 'Could not load ad performance updates.');
         });
     }
 
     if (currentUser.role === 'ADMIN') {
-      Promise.all([api<StaffTask[]>('/staff-tasks', { signal }), api<RecentWorkLog[]>('/work-logs', { signal })])
-        .then(([tasks, logs]) => { setStaffTasks(tasks); setWorkLogs(logs); })
+      Promise.all([
+        load<StaffTask[]>('/staff-tasks', setStaffTasks),
+        load<RecentWorkLog[]>('/work-logs', setWorkLogs),
+      ])
         .catch(e => { if (!signal.aborted) setStaffError(e.message || 'Could not load team activity.'); });
     }
 
