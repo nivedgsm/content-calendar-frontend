@@ -1,4 +1,5 @@
 "use client";
+import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -171,9 +172,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
      <div className="sidebar-brand mb-8 flex min-w-0 items-center gap-3 px-2">
   {/* GSM Logo */}
   <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center">
-    <img
+    <Image
       src="/mascot-logo.png"
       alt="GSM Logo"
+      width={44}
+      height={31}
+      loading="eager"
       className="w-full h-full object-contain"
     />
   </div>
@@ -215,7 +219,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     <main className="main-area">
       <div className="flex flex-col px-5 pt-4 md:px-9 max-[767px]:sticky max-[767px]:top-0 max-[767px]:z-40 max-[767px]:border-b max-[767px]:border-slate-100 max-[767px]:bg-white max-[767px]:px-4 max-[767px]:py-3 max-[767px]:shadow-sm print-hide">
         <div className="flex items-center justify-end max-[767px]:justify-between">
-          <Link href="/dashboard" className="hidden min-w-0 items-center gap-2 font-extrabold max-[767px]:flex"><img src="/mascot-logo.png" alt="" className="h-8 w-8 shrink-0 object-contain"/>Global Studio Media</Link>
+          <Link href="/dashboard" className="hidden min-w-0 items-center gap-2 font-extrabold max-[767px]:flex"><Image src="/mascot-logo.png" alt="" width={32} height={23} className="h-8 w-8 shrink-0 object-contain"/>Global Studio Media</Link>
           <div className="flex items-center gap-3"><NotificationsBell/><button onClick={logout} className="hidden min-h-11 shrink-0 px-1 text-xs text-slate-600 max-[767px]:block">Sign out</button></div>
         </div>
         {superAdmin && <label className="mt-2 hidden text-xs font-bold text-slate-600 max-[850px]:block">Viewing media company

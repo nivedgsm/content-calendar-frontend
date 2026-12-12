@@ -3,6 +3,7 @@ import { SkeletonBlock } from '@/components/loading-skeleton';
 
 
 import { useEffect, useState, type FormEvent } from 'react';
+import Image from 'next/image';
 import { Globe, Mail, MapPin, Phone, Plus, Printer, Trash2 } from 'lucide-react';
 import { api } from '@/lib/api';
 import styles from './invoice.module.css';
@@ -126,7 +127,7 @@ export default function InvoicesPage() {
             <article className={styles.sheet} aria-label="Invoice preview">
               <header className={styles.header}>
                 <h2>INVOICE</h2>
-                <img src="/gsm-invoice-logo.png" alt="Global Studio Media" width={3776} height={2670}/>
+                <Image src="/mascot-logo.png" alt="Global Studio Media" width={256} height={181} loading="eager"/>
               </header>
               <div className={styles.body}>
                 <div className={styles.dateRow}>

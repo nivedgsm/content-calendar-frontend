@@ -18,7 +18,7 @@ export function GsmMark({ size = 42, className = '' }: GsmMarkProps) {
     <ellipse cx="50" cy="50" rx="38" ry="44" stroke="currentColor" strokeWidth="1.6"/>
     <path d="M12 32C32 43 68 43 88 32M7 50H93M12 68C32 57 68 57 88 68" stroke="currentColor" strokeWidth="1.8"/>
     <rect x="12" y="39" width="76" height="22" rx="2" fill="var(--gsm-logo-cutout, #fffafa)"/>
-    <text x="50" y="57" textAnchor="middle" fill="currentColor" fontFamily="'Red Hat Display', sans-serif" fontSize="23" fontWeight="800" letterSpacing="-1.4">GSM</text>
+    <text x="50" y="57" textAnchor="middle" fill="currentColor" fontFamily="inherit" fontSize="23" fontWeight="800" letterSpacing="-1.4">GSM</text>
   </svg>;
 }
 
