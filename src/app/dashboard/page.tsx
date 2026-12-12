@@ -148,7 +148,7 @@ export default function Dashboard() {
             {([['Open tasks', openTasks.length, '/tasks'], ['Overdue tasks', overdueTasks.length, '/tasks'], ['In review', reviewTasks.length, '/tasks'], ['Work log entries', workLogs?.length ?? 0, '/work-logs']] as const).map(([label, count, href]) =>
               <Link key={label} href={href} className="panel stat-card transition-colors hover:bg-slate-50">
                 <div className="text-xs font-bold text-slate-500">{label}</div>
-                <div className="mt-4 text-3xl font-extrabold">{staffTasks && workLogs ? count : '—'}</div>
+                <div className="mt-4 text-3xl font-extrabold">{(href === '/work-logs' ? workLogs : staffTasks) ? count : '—'}</div>
               </Link>)}
           </div>
           <div className="grid gap-5 xl:grid-cols-2">

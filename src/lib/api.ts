@@ -25,6 +25,7 @@ function clearSession() {
 type ApiError = Error & { status?: number };
 let refreshing: Promise<boolean> | null = null;
 const readSnapshots = new Map<string, unknown>();
+const MAX_READ_SNAPSHOTS = 24;
 let snapshotVersion = 0;
 
 function invalidateReadSnapshots() {
@@ -37,12 +38,16 @@ export function readSnapshot<T>(path: string): T | undefined {
   return access ? readSnapshots.get(access + ':' + path) as T | undefined : undefined;
 }
 
-export async function refreshSnapshot<T>(path: string, signal: AbortSignal): Promise<T> {
+export async function refreshSnapshot<T>(path: string, signal?: AbortSignal): Promise<T> {
   const access = token();
   const version = snapshotVersion;
   const data = await api<T>(path, { signal });
-  if (access && access === token() && version === snapshotVersion && !signal.aborted) {
-    readSnapshots.set(access + ':' + path, data);
+  if (access && access === token() && version === snapshotVersion && !signal?.aborted) {
+    const key = access + ':' + path;
+    readSnapshots.delete(key);
+    readSnapshots.set(key, data);
+    const oldest = readSnapshots.keys().next().value;
+    if (readSnapshots.size > MAX_READ_SNAPSHOTS && oldest !== undefined) readSnapshots.delete(oldest);
   }
   return data;
 }

@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import AppShell from '@/components/app-shell';
 import Modal from '@/components/modal';
-import { api, fmtDate } from '@/lib/api';
+import { api, fmtDate, readSnapshot, refreshSnapshot } from '@/lib/api';
 import { adSpendGstNotice, campaignDays, formatMarketingMetrics, marketingCurrency, marketingImageUrls, marketingPeriodSpend, marketingReportCsv, type MarketingActivity, type UploadedMarketingImage } from '@/lib/marketing-performance';
 import { useUserRole } from '@/lib/use-user-role';
 import { BarChart3, ChevronLeft, ChevronRight, Copy, Download, ImagePlus, Plus, Printer, Trash2, UploadCloud } from 'lucide-react';
@@ -55,6 +55,7 @@ const blank = (clientId = '') => ({
 
 const MAX_IMAGES_PER_SAVE = 10;
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+const emptyActivities: MarketingActivity[] = [];
 
 type PendingImage = { file: File; uploaded?: UploadedMarketingImage };
 
@@ -72,7 +73,7 @@ export default function MarketingPerformance() {
   const role = useUserRole();
   const canManage = role === 'ADMIN' || role === 'TEAM_MEMBER';
   const [date, setDate] = useState(() => new Date());
-  const [items, setItems] = useState<MarketingActivity[]>([]);
+  const [report, setReport] = useState<{ path: string; items: MarketingActivity[] } | null>(null);
   const [clients, setClients] = useState<{ id: string; name: string }[]>([]);
   const [clientsError, setClientsError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -111,14 +112,16 @@ export default function MarketingPerformance() {
     : new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
   const activitiesPath = '/marketing-performance?start=' + encodeURIComponent(from.toISOString())
     + '&end=' + encodeURIComponent(until.toISOString()) + clientQuery;
+  const hasReport = report?.path === activitiesPath;
+  const items = hasReport ? report.items : emptyActivities;
   const periodSpend = (item: MarketingActivity) => marketingPeriodSpend(item, from, until, now);
 
   async function load(signal?: AbortSignal) {
     setLoading(true);
     setError('');
     try {
-      const activities = await api<MarketingActivity[]>(activitiesPath, { signal });
-      if (!signal?.aborted) setItems(activities);
+      const activities = await refreshSnapshot<MarketingActivity[]>(activitiesPath, signal);
+      if (!signal?.aborted) setReport({ path: activitiesPath, items: activities });
     } catch (cause: any) {
       if (!signal?.aborted) setError(cause.message || 'Could not load marketing performance.');
     } finally {
@@ -129,7 +132,8 @@ export default function MarketingPerformance() {
   useEffect(() => {
     if (!role) return;
     const controller = new AbortController();
-    setItems([]);
+    const previous = readSnapshot<MarketingActivity[]>(activitiesPath);
+    if (previous !== undefined) setReport({ path: activitiesPath, items: previous });
     void load(controller.signal);
     return () => controller.abort();
   }, [activitiesPath, role]);
@@ -334,7 +338,9 @@ export default function MarketingPerformance() {
         { method: 'DELETE' },
       );
       setEditing(updated);
-      setItems(previous => previous.map(item => item.id === updated.id ? updated : item));
+      setReport(previous => previous?.path === activitiesPath
+        ? { ...previous, items: previous.items.map(item => item.id === updated.id ? updated : item) }
+        : previous);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not delete this image.');
     } finally {
@@ -398,15 +404,15 @@ export default function MarketingPerformance() {
       </div>
 
       <div className="grid sm:grid-cols-3 gap-3 mb-5">
-        <div className="panel p-4"><div className="text-xs font-bold text-slate-500">Estimated ad spend</div><div className="text-2xl font-extrabold mt-2">{loading || error ? '\u2014' : marketingCurrency.format(totalSpend)}</div><div className="text-xs text-slate-500 mt-1">{dateKey(from)} to {dateKey(new Date(until.getFullYear(), until.getMonth(), until.getDate() - 1))}</div></div>
-        <button type="button" className="panel p-4 text-left hover:border-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand" onClick={() => setActiveListOpen(true)} aria-label={`Show ${activeCount} currently active ads`}><div className="text-xs font-bold text-slate-500">Currently active</div><div className="text-2xl font-extrabold mt-2">{activeCount}</div><div className="mt-1 text-xs font-bold text-brand">View active ads</div></button>
-        <div className="panel p-4"><div className="text-xs font-bold text-slate-500">Creatives in this period</div><div className="text-2xl font-extrabold mt-2">{items.length}</div></div>
+        <div className="panel p-4"><div className="text-xs font-bold text-slate-500">Estimated ad spend</div><div className="text-2xl font-extrabold mt-2">{hasReport ? marketingCurrency.format(totalSpend) : '\u2014'}</div><div className="text-xs text-slate-500 mt-1">{dateKey(from)} to {dateKey(new Date(until.getFullYear(), until.getMonth(), until.getDate() - 1))}</div></div>
+        <button type="button" className="panel p-4 text-left hover:border-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand" onClick={() => setActiveListOpen(true)} disabled={!hasReport} aria-label={hasReport ? `Show ${activeCount} currently active ads` : undefined}><div className="text-xs font-bold text-slate-500">Currently active</div><div className="text-2xl font-extrabold mt-2">{hasReport ? activeCount : '\u2014'}</div><div className="mt-1 text-xs font-bold text-brand">View active ads</div></button>
+        <div className="panel p-4"><div className="text-xs font-bold text-slate-500">Creatives in this period</div><div className="text-2xl font-extrabold mt-2">{hasReport ? items.length : '\u2014'}</div></div>
       </div>
 
       {/* {role === 'CLIENT' && <p className="mb-5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">{adSpendGstNotice}</p>} */}
 
       {clientsError && <p role="alert" className="text-sm text-red-600 mb-4">{clientsError}</p>}
-      {loading && <p role="status" className="text-sm text-slate-500 mb-4 print-hide">Loading ad performance…</p>}
+      {loading && !hasReport && <p role="status" className="text-sm text-slate-500 mb-4 print-hide">Loading ad performance…</p>}
       {error && !editorOpen && <div role="alert" className="panel p-4 text-sm text-red-600 mb-5">{error}</div>}
 
       <section className="panel p-4 calendar-export-panel">
