@@ -9,7 +9,8 @@ import { adSpendGstNotice, formatMarketingMetrics, marketingImageUrls, type Mark
 import { Users, CalendarDays, Video, ArrowUpRight, Plus, BarChart3, IndianRupee, ClipboardList, FileText } from 'lucide-react';
 import Link from 'next/link';
 import StaffOverview from '@/components/staff-overview';
-import { priorities, statuses, taskDateTime, type StaffTask } from '@/lib/staff-tasks';
+import { compareTaskDeadlines, priorities, statuses, taskDateTime, type StaffTask } from '@/lib/staff-tasks';
+import { TaskForm } from '../tasks/task-forms';
 
 type RecentWorkLog = { id: string; workDate: string; summary: string; user: { name: string }; task: { title: string } | null };
 type MarketingSummary = { activeCampaigns: number; spendRupees: string | number };
@@ -25,6 +26,8 @@ export default function Dashboard() {
   const [staffTasks, setStaffTasks] = useState<StaffTask[] | null>(null);
   const [workLogs, setWorkLogs] = useState<RecentWorkLog[] | null>(null);
   const [staffError, setStaffError] = useState('');
+  const [newTaskOpen, setNewTaskOpen] = useState(false);
+  const [taskReload, setTaskReload] = useState(0);
 
   useEffect(() => {
     let currentUser: { role?: string; name?: string } = {};
@@ -67,15 +70,15 @@ export default function Dashboard() {
     }
 
     return () => controller.abort();
-  }, []);
+  }, [taskReload]);
 
   if (!user.role) return <LoadingSkeleton />;
   const clientView = user.role === 'CLIENT';
   if (user.role === 'TEAM_MEMBER') return <><StaffOverview name={user.name}/></>;
   const now = new Date();
   const openTasks = staffTasks?.filter(task => task.status !== 'COMPLETED') ?? [];
-  const dueTasks = [...openTasks].sort((a, b) => a.deadline.localeCompare(b.deadline)).slice(0, 5);
-  const overdueTasks = openTasks.filter(task => new Date(task.deadline).getTime() < now.getTime());
+  const dueTasks = [...openTasks].sort(compareTaskDeadlines).slice(0, 5);
+  const overdueTasks = openTasks.filter(task => task.deadline && new Date(task.deadline).getTime() < now.getTime());
   const reviewTasks = openTasks.filter(task => task.status === 'REVIEW');
 
   const formatRupees = new Intl.NumberFormat('en-IN', {
@@ -129,6 +132,10 @@ export default function Dashboard() {
             </p>
           </div>
 
+          <div className="flex flex-wrap gap-2">
+          {user.role === 'ADMIN' && <button type="button" className="btn btn-light" onClick={() => setNewTaskOpen(true)}>
+            <Plus size={16} /> New task
+          </button>}
           <Link href="/calendar" className="btn btn-primary">
             {clientView ? (
               <>
@@ -142,6 +149,7 @@ export default function Dashboard() {
               </>
             )}
           </Link>
+          </div>
         </div>
 
         {!clientView && <div className="mb-7 space-y-5">
@@ -158,8 +166,8 @@ export default function Dashboard() {
               <div className="flex items-center justify-between gap-3 border-b border-slate-100 p-5"><h2 className="flex items-center gap-2 text-lg font-extrabold"><ClipboardList size={19} className="text-brand"/> Upcoming staff tasks</h2><Link href="/tasks" className="text-sm font-bold text-brand">All tasks</Link></div>
               {!staffTasks ? staffError ? <p className="p-5 text-sm text-slate-500">Team activity unavailable.</p> : <SkeletonRows label="Loading tasks" /> : !dueTasks.length ? <p className="p-5 text-sm text-slate-500">No open tasks.</p> : dueTasks.map(task =>
                 <Link key={task.id} href={`/tasks?task=${encodeURIComponent(task.id)}`} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3 hover:bg-slate-50">
-                  <span className="min-w-0"><span className="block truncate text-sm font-bold">{task.title}</span><span className="text-xs text-slate-600">{task.assignee?.name ?? 'Unassigned'} · {priorities[task.priority]} · {statuses[task.status]}</span></span>
-                  <time className="text-xs font-semibold text-slate-600" dateTime={task.deadline}>{taskDateTime.format(new Date(task.deadline))}</time>
+                  <span className="min-w-0"><span className="block truncate text-sm font-bold">{task.title}</span><span className="text-xs text-slate-600">{task.assignee?.name ?? 'Unassigned'} · {task.priority ? priorities[task.priority] : 'No priority'} · {statuses[task.status]}</span></span>
+                  {task.deadline ? <time className="text-xs font-semibold text-slate-600" dateTime={task.deadline}>{taskDateTime.format(new Date(task.deadline))}</time> : <span>No deadline</span>}
                 </Link>)}
             </section>
             <section className="panel overflow-hidden">
@@ -382,6 +390,11 @@ export default function Dashboard() {
           </section>
         )}
       </div>
+      {newTaskOpen && user.role === 'ADMIN' && <TaskForm onClose={() => setNewTaskOpen(false)} onSaved={task => {
+        setStaffTasks(current => current && [...current.filter(item => item.id !== task.id), task]);
+        setNewTaskOpen(false);
+        setTaskReload(current => current + 1);
+      }} />}
     </>
   );
 }

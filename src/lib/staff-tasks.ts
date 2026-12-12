@@ -28,12 +28,12 @@ export type StaffTask = {
   id: string;
   title: string;
   description: string;
-  deadline: string;
+  deadline: string | null;
   allottedAt: string | null;
   referenceUrl: string | null;
   driveUrl: string | null;
   department: keyof typeof departments;
-  priority: keyof typeof priorities;
+  priority: keyof typeof priorities | null;
   status: keyof typeof statuses;
   type: keyof typeof taskTypes;
   assignee: Person | null;
@@ -51,3 +51,8 @@ export type TaskDetail = StaffTask & {
 };
 
 export const taskDateTime = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+
+export function compareTaskDeadlines(a: StaffTask, b: StaffTask) {
+  if (a.deadline && b.deadline) return a.deadline.localeCompare(b.deadline);
+  return Number(b.deadline !== null) - Number(a.deadline !== null);
+}

@@ -100,13 +100,13 @@ export default function TaskDetails({ id, onUpdate, onClose, onEdit, onDeleted }
     {error && <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
     {!task && !error && <p role="status" className="text-sm text-slate-600">Loading task…</p>}
     {task && <div className="space-y-5">
-      <p className="whitespace-pre-wrap text-sm leading-6 text-slate-700">{task.description}</p>
+      {task.description && <p className="whitespace-pre-wrap text-sm leading-6 text-slate-700">{task.description}</p>}
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-3">
         <div><dt className="label">Assigned to</dt><dd>{task.assignee?.name ?? 'Unassigned'}</dd></div>
         <div><dt className="label">Department</dt><dd>{departments[task.department]}</dd></div>
-        <div><dt className="label">Priority</dt><dd>{priorities[task.priority]}</dd></div>
+        <div><dt className="label">Priority</dt><dd>{task.priority ? priorities[task.priority] : 'No priority'}</dd></div>
         <div><dt className="label">Type</dt><dd>{taskTypes[task.type]}</dd></div>
-        <div className="col-span-2"><dt className="label">Deadline</dt><dd><time dateTime={task.deadline}>{taskDateTime.format(new Date(task.deadline))}</time></dd></div>
+        <div className="col-span-2"><dt className="label">Deadline</dt><dd>{task.deadline ? <time dateTime={task.deadline}>{taskDateTime.format(new Date(task.deadline))}</time> : <span>No deadline</span>}</dd></div>
         <div className="col-span-2"><dt className="label">Allotted</dt><dd>{task.allottedAt ? taskDateTime.format(new Date(task.allottedAt)) : '—'}</dd></div>
       </dl>
       <div className="flex flex-wrap items-end justify-between gap-3">

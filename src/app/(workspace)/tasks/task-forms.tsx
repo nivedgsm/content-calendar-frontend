@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import Modal from '@/components/modal';
+import SearchSelect from '@/components/search-select';
 import { api } from '@/lib/api';
 import { departmentChoices, maxTaskAttachmentBytes, priorities, statuses, taskTypes, type StaffAccount, type StaffTask } from '@/lib/staff-tasks';
 
@@ -20,6 +21,7 @@ export function TaskForm({ task, onSaved, onClose }: {
   onClose: () => void;
 }) {
   const [assignees, setAssignees] = useState<StaffAccount[] | null>(null);
+  const [assigneeId, setAssigneeId] = useState(task?.assignee?.id ?? '');
   const [listError, setListError] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -47,14 +49,15 @@ export function TaskForm({ task, onSaved, onClose }: {
     let persisted = savedTask;
     try {
       const localTime = String(fields.deadline);
-      const deadline = task && localDeadline(task.deadline) === localTime ? task.deadline : new Date(localTime).toISOString();
+      const deadline = !localTime ? null : task?.deadline && localDeadline(task.deadline) === localTime
+        ? task.deadline : new Date(localTime).toISOString();
       const allottedLocal = String(fields.allottedAt);
       const allottedAt = task?.allottedAt && localDeadline(task.allottedAt) === allottedLocal ? task.allottedAt : new Date(allottedLocal).toISOString();
       let saved = savedTask;
       if (!saved) {
         saved = await api<StaffTask>(task ? '/staff-tasks/' + task.id : '/staff-tasks', {
           method: task ? 'PATCH' : 'POST',
-          body: JSON.stringify({ ...fields, deadline, allottedAt, referenceUrl: fields.referenceUrl || undefined, driveUrl: fields.driveUrl || undefined }),
+          body: JSON.stringify({ ...fields, deadline, priority: fields.priority || null, allottedAt, referenceUrl: fields.referenceUrl || undefined, driveUrl: fields.driveUrl || undefined }),
         });
         setSavedTask(saved);
         persisted = saved;
@@ -83,17 +86,15 @@ export function TaskForm({ task, onSaved, onClose }: {
         <input name="title" className="field" required maxLength={160} defaultValue={task?.title}/>
       </label>
       <label className="block">
-        <span className="label">Task description</span>
-        <textarea name="description" className="field" required maxLength={5000} rows={4} defaultValue={task?.description}/>
+        <span className="label">Task description (optional)</span>
+        <textarea name="description" className="field" maxLength={5000} rows={4} defaultValue={task?.description}/>
       </label>
       <div className="grid gap-4 sm:grid-cols-2">
-        <label>
+        <div>
           <span className="label">Assigned to</span>
-          {assignees ? <select name="assigneeId" className="field" defaultValue={task?.assignee?.id ?? ''} required>
-            <option value="" disabled>Choose a staff member</option>
-            {assignees.map(member => <option key={member.id} value={member.id}>{member.name} ({member.email})</option>)}
-          </select> : <p className="text-sm text-slate-500">{listError || 'Loading staff members…'}</p>}
-        </label>
+          {assignees ? <SearchSelect label="Search employees" name="assigneeId" options={assignees} value={assigneeId} onChange={setAssigneeId} required />
+            : <p className="text-sm text-slate-500">{listError || 'Loading staff members…'}</p>}
+        </div>
         <label>
           <span className="label">Department</span>
           <select name="department" className="field" defaultValue={task?.department ?? ''} required>
@@ -102,8 +103,8 @@ export function TaskForm({ task, onSaved, onClose }: {
           </select>
         </label>
         <label>
-          <span className="label">Priority</span>
-          <select name="priority" className="field" defaultValue={task?.priority ?? 'MEDIUM'}><TaskOptions options={priorities}/></select>
+          <span className="label">Priority (optional)</span>
+          <select name="priority" className="field" defaultValue={task?.priority ?? ''}><option value="">No priority</option><TaskOptions options={priorities}/></select>
         </label>
         <label>
           <span className="label">Type</span>
@@ -117,8 +118,8 @@ export function TaskForm({ task, onSaved, onClose }: {
           <input name="allottedAt" type="datetime-local" className="field" required defaultValue={task?.allottedAt ? localDeadline(task.allottedAt) : localDeadline(new Date().toISOString())}/>
         </label>
         <label className="min-w-0">
-          <span className="label">Deadline (local time)</span>
-          <input name="deadline" type="datetime-local" className="field" required defaultValue={task ? localDeadline(task.deadline) : undefined}/>
+          <span className="label">Deadline (optional, local time)</span>
+          <input name="deadline" type="datetime-local" className="field" defaultValue={task?.deadline ? localDeadline(task.deadline) : undefined}/>
         </label>
       </div>
       <label className="block"><span className="label">Reference link</span><input name="referenceUrl" type="url" className="field" placeholder="https://…" defaultValue={task?.referenceUrl ?? ''}/></label>

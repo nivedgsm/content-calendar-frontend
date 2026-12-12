@@ -21,7 +21,7 @@ export default function StaffOverview({ name }: { name?: string }) {
 
   const now = Date.now();
   const open = tasks?.filter(task => task.status !== 'COMPLETED') ?? [];
-  const overdue = open.filter(task => new Date(task.deadline).getTime() < now);
+  const overdue = open.filter(task => task.deadline && new Date(task.deadline).getTime() < now);
   const review = open.filter(task => task.status === 'REVIEW');
   const upcoming = open.slice(0, 6);
 
@@ -40,8 +40,8 @@ export default function StaffOverview({ name }: { name?: string }) {
       {!tasks && !error && <SkeletonRows label="Loading your tasks" />}
       {tasks && !upcoming.length && <p className="p-5 text-sm text-slate-600">You have no open tasks.</p>}
       {upcoming.map(task => <Link href={'/tasks?task=' + encodeURIComponent(task.id)} key={task.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4 hover:bg-slate-50">
-        <div><div className="font-bold">{task.title}</div><div className="mt-1 text-xs text-slate-600">{priorities[task.priority]} · {statuses[task.status]}</div></div>
-        <time dateTime={task.deadline} className="text-sm font-semibold text-slate-600">{taskDateTime.format(new Date(task.deadline))}</time>
+        <div><div className="font-bold">{task.title}</div><div className="mt-1 text-xs text-slate-600">{task.priority ? priorities[task.priority] : 'No priority'} · {statuses[task.status]}</div></div>
+        {task.deadline ? <time dateTime={task.deadline} className="text-sm font-semibold text-slate-600">{taskDateTime.format(new Date(task.deadline))}</time> : <span>No deadline</span>}
       </Link>)}
     </section>
   </div>;

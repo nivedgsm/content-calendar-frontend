@@ -1,5 +1,7 @@
 
 "use client";
+import SearchSelect from '@/components/search-select';
+
 import LoadingSkeleton from '@/components/loading-skeleton';
 
 
@@ -426,10 +428,7 @@ export default function MarketingPerformance() {
             <button className="text-xs font-bold text-brand ml-1" onClick={() => setDate(new Date())}>Today</button>
           </div>}
           <div className="flex flex-wrap gap-2">
-            {canManage && <select aria-label="Filter by client" className="field !w-auto !py-2 text-xs" value={filter} onChange={event => setFilter(event.target.value)}>
-              <option value="">All clients</option>
-              {clients.map(client => <option key={client.id} value={client.id}>{client.name}</option>)}
-            </select>}
+            {canManage && <SearchSelect label="Filter by client" emptyLabel="All clients" className="w-full sm:w-48" options={clients} value={filter} onChange={setFilter} />}
             {monthly && <select aria-label="Calendar view" className="field !w-auto !py-2 text-xs" value={view} onChange={event => setView(event.target.value as 'month' | 'list')}>
               <option value="month">Calendar</option>
               <option value="list">List</option>
@@ -515,9 +514,7 @@ export default function MarketingPerformance() {
 
     {editorOpen && <Modal title={editing ? 'Edit ad creative' : duplicating ? 'Duplicate ad creative' : 'Add ad creative'} onClose={() => { if (!busy) closeEditor(); }}>
       <form onSubmit={save} className="space-y-4">
-        {canManage && <label className="block"><span className="label">Client</span><select className="field" value={form.clientId} onChange={event => setForm({ ...form, clientId: event.target.value })} required>
-          <option value="" disabled>Select a client</option>{clients.map(client => <option key={client.id} value={client.id}>{client.name}</option>)}
-        </select></label>}
+        {canManage && <label className="block"><span className="label">Client</span><SearchSelect label="Search clients" required options={clients} value={form.clientId} onChange={clientId => setForm(current => ({ ...current, clientId }))} /></label>}
         <label className="block"><span className="label">Creative name</span><input className="field" value={form.creativeName} onChange={event => setForm({ ...form, creativeName: event.target.value })} maxLength={160} required/></label>
         <div className="grid sm:grid-cols-2 gap-3">
           <label className="block"><span className="label">Ad platform</span><select className="field" value={form.platform} onChange={event => setForm({ ...form, platform: event.target.value })}>{platforms.map(platform => <option key={platform[0]} value={platform[0]}>{platform[1]}</option>)}</select></label>

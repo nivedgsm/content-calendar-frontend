@@ -34,10 +34,10 @@ export default function TaskCalendarPage() {
   const days = new Date(year, index + 1, 0).getDate();
   const cells = Array.from({ length: Math.ceil((firstWeekday + days) / 7) * 7 }, (_, cell) => cell - firstWeekday + 1);
   const inMonth = (value: string) => { const date = new Date(value); return date.getFullYear() === year && date.getMonth() === index; };
-  const monthTasks = tasks?.filter(task => inMonth(task.deadline) || (!!task.allottedAt && inMonth(task.allottedAt))) ?? [];
+  const monthTasks = tasks?.filter(task => (!!task.deadline && inMonth(task.deadline)) || (!!task.allottedAt && inMonth(task.allottedAt))) ?? [];
   const dayTasks = (day: number) => monthTasks.flatMap(task => [
     ...(task.allottedAt && inMonth(task.allottedAt) && new Date(task.allottedAt).getDate() === day ? [{ task, label: 'Allotted', value: task.allottedAt }] : []),
-    ...(inMonth(task.deadline) && new Date(task.deadline).getDate() === day ? [{ task, label: 'Deadline', value: task.deadline }] : []),
+    ...(task.deadline && inMonth(task.deadline) && new Date(task.deadline).getDate() === day ? [{ task, label: 'Deadline', value: task.deadline }] : []),
   ]);
 
   if (!tasks && !error) return <LoadingSkeleton calendar />;
@@ -64,7 +64,7 @@ export default function TaskCalendarPage() {
     </section>
     <section className="panel mt-5 p-5"><h2 className="mb-3 text-lg font-extrabold">Deadlines this month</h2>
       {tasks && !monthTasks.length && <p className="text-sm text-slate-600">No task deadlines this month.</p>}
-      {monthTasks.map(task => <Link key={task.id} href={'/tasks?task=' + encodeURIComponent(task.id)} className="flex flex-wrap justify-between gap-2 border-t border-slate-100 py-3 text-sm hover:text-brand"><span className="font-bold">{task.title} <span className="font-normal text-slate-600">· {priorities[task.priority]} · {statuses[task.status]}</span></span><span>{task.allottedAt && <span>Allotted {taskDateTime.format(new Date(task.allottedAt))} · </span>}Due {taskDateTime.format(new Date(task.deadline))}</span></Link>)}
+      {monthTasks.map(task => <Link key={task.id} href={'/tasks?task=' + encodeURIComponent(task.id)} className="flex flex-wrap justify-between gap-2 border-t border-slate-100 py-3 text-sm hover:text-brand"><span className="font-bold">{task.title} <span className="font-normal text-slate-600">· {task.priority ? priorities[task.priority] : 'No priority'} · {statuses[task.status]}</span></span><span>{task.allottedAt && <span>Allotted {taskDateTime.format(new Date(task.allottedAt))} · </span>}{task.deadline ? 'Due ' + taskDateTime.format(new Date(task.deadline)) : 'No deadline'}</span></Link>)}
     </section>
   </div></>;
 }
