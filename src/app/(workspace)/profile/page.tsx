@@ -1,7 +1,8 @@
 "use client";
+import { SkeletonRows } from '@/components/loading-skeleton';
+
 
 import { useEffect, useState, type FormEvent } from 'react';
-import AppShell from '@/components/app-shell';
 import OptionalImageUpload from '@/components/optional-image-upload';
 import { api } from '@/lib/api';
 import { departments } from '@/lib/staff-tasks';
@@ -35,11 +36,11 @@ export default function ProfilePage() {
     finally { setBusy(false); }
   }
 
-  return <AppShell><div className="mx-auto max-w-[900px] px-5 py-8 md:px-9">
+  return <><div className="mx-auto max-w-[900px] px-5 py-8 md:px-9">
     <h1 className="text-3xl font-extrabold">Profile settings</h1><p className="mb-7 mt-1 text-sm text-slate-600">Your login details and contact information.</p>
     {error && <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
     {message && <p role="status" className="mb-4 rounded-lg bg-green-50 p-3 text-sm text-green-700">{message}</p>}
-    {!profile ? !error && <p className="panel p-5 text-sm text-slate-600">Loading profile…</p> : <section className="panel p-5 sm:p-7">
+    {!profile ? !error && <SkeletonRows label="Loading profile" /> : <section className="panel p-5 sm:p-7">
       {role === 'TEAM_MEMBER' && <div className="mb-6"><OptionalImageUpload label="Profile photo" url={profile.avatarUrl} endpoint="/profile-images/me" onSaved={avatarUrl => { const updated = { ...profile, avatarUrl }; setProfile(updated); window.dispatchEvent(new CustomEvent('account-profile-updated', { detail: updated })); }}/></div>}
       {role === 'CLIENT' && profile.client?.logoUrl && <img src={profile.client.logoUrl} alt={`${profile.client.name} logo`} className="mb-6 h-16 w-16 rounded-xl object-cover"/>}
       <form onSubmit={save} className="space-y-5"><div className="grid gap-4 sm:grid-cols-2">
@@ -55,5 +56,5 @@ export default function ProfilePage() {
         </>}
       </dl><p className="mt-5 text-xs text-slate-500">Ask your media company admin to update your login email{role === 'TEAM_MEMBER' ? ', designation, department, or joining date' : ''}.</p>
     </section>}
-  </div></AppShell>;
+  </div></>;
 }

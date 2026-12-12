@@ -4,6 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { BarChart3, CalendarDays, ClipboardList, FileText, LayoutDashboard, LogOut, Settings, UserRound, Users, Video, type LucideIcon } from 'lucide-react';
 import NotificationsBell from '@/components/notifications-bell';
+import LoadingSkeleton, { SkeletonBlock } from '@/components/loading-skeleton';
 import { API_BASE, api } from '@/lib/api';
 
 type NavItem = readonly [string, string, LucideIcon];
@@ -17,6 +18,7 @@ const adminSections: readonly { title: string; links: readonly NavItem[] }[] = [
 const adminLinks = adminSections.flatMap(section => section.links);
 const clientLinks = [['/dashboard', 'My workspace', LayoutDashboard], ['/calendar', 'Content calendar', CalendarDays], ['/shoots', 'Shoot calendar', Video], ['/marketing-performance', 'Ad performance', BarChart3]] as const;
 const staffLinks = [['/dashboard', 'Overview', LayoutDashboard], ['/tasks', 'My tasks', ClipboardList], ['/task-calendar', 'Task calendar', CalendarDays], ['/work-logs', 'Daily work log', FileText]] as const;
+const productionStaffLinks: readonly NavItem[] = [...staffLinks, ['/shoots', 'Shoot calendar', Video]];
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
@@ -33,6 +35,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [switchError, setSwitchError] = useState('');
   const [switching, setSwitching] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
+  const waitingForShootAccess = role === 'TEAM_MEMBER' && path === '/shoots' && staffDepartment === undefined;
   const restrictedPage = role === 'CLIENT'
     ? ['/clients', '/settings', '/invoices', '/tasks', '/task-calendar', '/employees', '/work-logs'].includes(path)
     : role === 'TEAM_MEMBER'
@@ -41,9 +44,25 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (role !== 'TEAM_MEMBER' && role !== 'CLIENT') return;
-    api<{ name: string; email: string; department: string | null; avatarUrl: string | null; client: { logoUrl: string | null } | null }>('/account-profile')
-      .then(profile => { setStaffName(profile.name); setAccountEmail(profile.email); setAccountImage(role === 'CLIENT' ? profile.client?.logoUrl ?? null : profile.avatarUrl); if (role === 'TEAM_MEMBER') setStaffDepartment(profile.department); })
-      .catch(() => { if (role === 'TEAM_MEMBER') setStaffDepartment(null); });
+    const controller = new AbortController();
+    const { signal } = controller;
+    api<{ id: string; name: string; email: string; department: string | null; avatarUrl: string | null; client: { logoUrl: string | null } | null }>('/account-profile', { signal })
+      .then(profile => {
+        if (signal.aborted) return;
+        setStaffName(profile.name);
+        setAccountEmail(profile.email);
+        setAccountImage(role === 'CLIENT' ? profile.client?.logoUrl ?? null : profile.avatarUrl);
+        if (role !== 'TEAM_MEMBER') return;
+        setStaffDepartment(profile.department);
+        const user = JSON.parse(sessionStorage.getItem('cf_user') || '{}');
+        if (user.id === profile.id) {
+          sessionStorage.setItem('cf_user', JSON.stringify({ ...user, department: profile.department }));
+        }
+      })
+      .catch(() => {
+        if (!signal.aborted && role === 'TEAM_MEMBER') setStaffDepartment(previous => previous === undefined ? null : previous);
+      });
+    return () => controller.abort();
   }, [role]);
 
   useEffect(() => {
@@ -57,6 +76,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         return;
       }
       setRole(user.role);
+      if (user.role === 'TEAM_MEMBER') setStaffDepartment(user.department);
       setStaffName(user.name || 'Staff member');
       setAccountEmail(user.email || '');
       setSuperAdmin(user.superAdmin === true);
@@ -136,9 +156,15 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   const links: readonly NavItem[] = role === 'CLIENT' ? clientLinks : role === 'TEAM_MEMBER'
-    ? staffDepartment === 'PRODUCTION' ? [...staffLinks, ['/shoots', 'Shoot calendar', Video]] : staffLinks : adminLinks;
-  if (!authChecked || !role) return <div className="min-h-screen grid place-items-center text-sm text-slate-400">Loading workspace...</div>;
-  if (restrictedPage) return <div className="min-h-screen grid place-items-center text-sm text-slate-400">Opening your workspace...</div>;
+    ? staffDepartment === 'PRODUCTION' ? productionStaffLinks : staffLinks : adminLinks;
+  if (!authChecked || !role) return <div className="app-shell">
+    <aside className="sidebar" aria-hidden="true">
+      <div className="space-y-5 p-2">
+        {Array.from({ length: 6 }, (_, index) => <SkeletonBlock key={index} className="h-8 bg-white/10" />)}
+      </div>
+    </aside>
+    <div className="main-area"><LoadingSkeleton /></div>
+  </div>;
 
   return <div className="app-shell">
     <aside className="sidebar">
@@ -177,7 +203,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           {section.links.map(([href, label, Icon]) => <Link key={href} href={href} className={'nav-link ' + (path === href ? 'active' : '')}><Icon size={18}/><span className="nav-label">{label}</span></Link>)}
         </div>)}
       </nav> : <><div className="workspace-label mb-2 px-3 text-[10px] font-bold uppercase tracking-[.16em] text-slate-500">My workspace</div>
-        <nav aria-label="Workspace navigation">{links.map(([href, label, Icon]) => <Link key={href} href={href} className={'nav-link ' + (path === href ? 'active' : '')}><Icon size={18}/><span className="nav-label">{label}</span></Link>)}</nav></>}
+        <nav aria-label="Workspace navigation">{links.map(([href, label, Icon]) => <Link key={href} href={href} prefetch={role === 'TEAM_MEMBER' && href === '/shoots' ? false : undefined} className={'nav-link ' + (path === href ? 'active' : '')}><Icon size={18}/><span className="nav-label">{label}</span></Link>)}</nav></>}
       <div className="mt-auto">
         {role === 'ADMIN' && <Link href="/settings" className="nav-link"><Settings size={18}/><span className="nav-label">Settings</span></Link>}
         {(role === 'TEAM_MEMBER' || role === 'CLIENT') && <Link href="/profile" className={'nav-link ' + (path === '/profile' ? 'active' : '')}><UserRound size={18}/><span className="nav-label">Profile settings</span></Link>}
@@ -201,7 +227,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </label>}
         <nav aria-label="Workspace" className={'mt-2 hidden w-full gap-1 max-[767px]:grid ' + (role === 'ADMIN' ? 'grid-cols-4 min-[480px]:grid-cols-8' : role === 'CLIENT' ? 'grid-cols-4' : 'grid-cols-3')}>
           {links.map(([href, label, Icon]) => (
-            <Link key={href} href={href} aria-label={label} aria-current={path === href ? 'page' : undefined} className={'mobile-nav-link ' + (path === href ? 'active' : '')}>
+            <Link key={href} href={href} prefetch={role === 'TEAM_MEMBER' && href === '/shoots' ? false : undefined} aria-label={label} aria-current={path === href ? 'page' : undefined} className={'mobile-nav-link ' + (path === href ? 'active' : '')}>
               <Icon size={17}/><span>{href === '/task-calendar' ? 'Calendar' : href === '/calendar' ? 'Content' : href === '/shoots' ? 'Shoots' : href === '/marketing-performance' ? 'Ads' : href === '/invoices' ? 'Invoices' : role === 'CLIENT' && href === '/dashboard' ? 'Home' : label}</span>
             </Link>
           ))}
@@ -209,7 +235,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           {(role === 'TEAM_MEMBER' || role === 'CLIENT') && <Link href="/profile" aria-current={path === '/profile' ? 'page' : undefined} className={'mobile-nav-link ' + (path === '/profile' ? 'active' : '')}><UserRound size={17}/><span>Profile</span></Link>}
         </nav>
       </div>
-      {children}
+      {restrictedPage || waitingForShootAccess ? <LoadingSkeleton /> : children}
     </main>
   </div>;
 }

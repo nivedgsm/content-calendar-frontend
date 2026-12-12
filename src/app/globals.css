@@ -30,6 +30,9 @@ button { cursor: pointer; }
 .app-shell { display: flex; min-height: 100vh; }
 .sidebar { width: 280px; background: var(--gsm-black); color: #fff; padding: 26px 17px; display: flex; flex-direction: column; flex-shrink: 0; }
 .main-area { flex: 1; min-width: 0; }
+@media (min-width: 768px) {
+  .sidebar { position: sticky; top: 0; align-self: flex-start; height: 100dvh; overflow-y: auto; }
+}
 .nav-link { display: flex; align-items: center; gap: 12px; padding: 11px 13px; border-radius: 9px; color: #bdb8b8; font-size: 13px; font-weight: 600; margin: 3px 0; transition: .2s; }
 .nav-link:hover, .nav-link.active { background: #242020; color: #fff; box-shadow: inset 3px 0 var(--gsm-red); }
 .panel { min-width: 0; overflow-wrap: anywhere; background: #fff; border: 1px solid #eee7e7; border-radius: 15px; box-shadow: 0 8px 28px rgba(31, 18, 18, .035); }

@@ -1,4 +1,6 @@
 "use client";
+import { SkeletonRows } from '@/components/loading-skeleton';
+
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -35,7 +37,7 @@ export default function StaffOverview({ name }: { name?: string }) {
     </div>
     <section className="panel overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-5"><h2 className="flex items-center gap-2 text-lg font-extrabold"><ClipboardList size={19} className="text-brand"/> Upcoming tasks</h2><Link href="/tasks" className="text-sm font-bold text-brand">View all tasks</Link></div>
-      {!tasks && !error && <p className="p-5 text-sm text-slate-600">Loading your tasks…</p>}
+      {!tasks && !error && <SkeletonRows label="Loading your tasks" />}
       {tasks && !upcoming.length && <p className="p-5 text-sm text-slate-600">You have no open tasks.</p>}
       {upcoming.map(task => <Link href={'/tasks?task=' + encodeURIComponent(task.id)} key={task.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4 hover:bg-slate-50">
         <div><div className="font-bold">{task.title}</div><div className="mt-1 text-xs text-slate-600">{priorities[task.priority]} · {statuses[task.status]}</div></div>

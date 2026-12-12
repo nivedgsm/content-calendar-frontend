@@ -1,8 +1,9 @@
 'use client';
+import { SkeletonBlock } from '@/components/loading-skeleton';
+
 
 import { useEffect, useState, type FormEvent } from 'react';
 import { Globe, Mail, MapPin, Phone, Plus, Printer, Trash2 } from 'lucide-react';
-import AppShell from '@/components/app-shell';
 import { api } from '@/lib/api';
 import styles from './invoice.module.css';
 
@@ -35,6 +36,7 @@ function amountInPaise(line: ReturnType<typeof blankLine>) {
 export default function InvoicesPage() {
   const [fields, setFields] = useState(initialFields);
   const [lastInvoiceNumber, setLastInvoiceNumber] = useState<string | null>(null);
+  const [loadingNumber, setLoadingNumber] = useState(true);
   const [numberError, setNumberError] = useState('');
   const [saving, setSaving] = useState(false);
   const [lines, setLines] = useState(() => [blankLine(1)]);
@@ -44,7 +46,8 @@ export default function InvoicesPage() {
   useEffect(() => {
     api<{ lastInvoiceNumber: string | null }>('/media-company')
       .then(company => setLastInvoiceNumber(company.lastInvoiceNumber))
-      .catch(cause => setNumberError(cause instanceof Error ? cause.message : 'Could not load the last invoice number.'));
+      .catch(cause => setNumberError(cause instanceof Error ? cause.message : 'Could not load the last invoice number.'))
+      .finally(() => setLoadingNumber(false));
   }, []);
 
   async function printInvoice(event: FormEvent<HTMLFormElement>) {
@@ -65,7 +68,7 @@ export default function InvoicesPage() {
   }
 
   return (
-    <AppShell>
+    <>
       <div className={styles.workspace}>
         <h1 className="text-3xl font-extrabold mb-5 print-hide">Invoice generator</h1>
         <div className={styles.layout}>
@@ -78,7 +81,7 @@ export default function InvoicesPage() {
                   {type === 'multiline'
                     ? <textarea className="field" rows={2} required value={fields[key]} onChange={event => setFields({ ...fields, [key]: event.target.value })}/>
                     : <input className="field" type={type} required maxLength={key === 'number' ? 100 : undefined} value={fields[key]} onChange={event => setFields({ ...fields, [key]: event.target.value })}/>}
-                  {key === 'number' && <span className="mt-1 block text-xs text-slate-600">Last used: <strong>{lastInvoiceNumber || 'No invoice number saved yet'}</strong></span>}
+                  {key === 'number' && (loadingNumber ? <SkeletonBlock className="mt-2 h-3 w-28" /> : <span className="mt-1 block text-xs text-slate-600">Last used: <strong>{lastInvoiceNumber || 'No invoice number saved yet'}</strong></span>)}
                 </label>;
               })}
             </fieldset>
@@ -175,6 +178,6 @@ export default function InvoicesPage() {
           </div>
         </div>
       </div>
-    </AppShell>
+    </>
   );
 }

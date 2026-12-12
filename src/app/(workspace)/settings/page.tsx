@@ -1,7 +1,8 @@
 "use client";
+import { SkeletonRows } from '@/components/loading-skeleton';
+
 
 import { useEffect, useState, type FormEvent } from 'react';
-import AppShell from '@/components/app-shell';
 import { api } from '@/lib/api';
 import { useUserRole } from '@/lib/use-user-role';
 
@@ -53,12 +54,12 @@ export default function Settings() {
     }
   }
 
-  return <AppShell><div className="mx-auto max-w-[1000px] px-5 py-8 md:px-9">
+  return <><div className="mx-auto max-w-[1000px] px-5 py-8 md:px-9">
     <h1 className="text-3xl font-extrabold">Settings</h1>
     <p className="mb-7 mt-1 text-sm text-slate-600">Manage your media company details.</p>
     {error && <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
     {message && <p role="status" className="mb-4 rounded-lg bg-green-50 p-3 text-sm text-green-700">{message}</p>}
-    {!profile ? !error && <p className="panel p-5 text-sm text-slate-600">Loading company profile…</p> :
+    {!profile ? !error && <SkeletonRows label="Loading company profile" /> :
       <section className="panel p-5 sm:p-7">
         <h2 className="mb-1 text-xl font-extrabold">Media company profile</h2>
         <p className="mb-6 text-sm text-slate-600">The company name also appears in the sidebar.</p>
@@ -75,5 +76,5 @@ export default function Settings() {
           <button disabled={saving} className="btn btn-primary disabled:opacity-50">{saving ? 'Saving…' : 'Save company profile'}</button>
         </form>
       </section>}
-  </div></AppShell>;
+  </div></>;
 }

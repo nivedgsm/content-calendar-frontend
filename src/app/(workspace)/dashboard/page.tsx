@@ -1,8 +1,9 @@
 
 "use client";
+import LoadingSkeleton, { SkeletonRows } from '@/components/loading-skeleton';
+
 
 import { useEffect, useState } from 'react';
-import AppShell from '@/components/app-shell';
 import { fmtDate, readSnapshot, refreshSnapshot } from '@/lib/api';
 import { adSpendGstNotice, formatMarketingMetrics, marketingImageUrls, type MarketingActivity } from '@/lib/marketing-performance';
 import { Users, CalendarDays, Video, ArrowUpRight, Plus, BarChart3, IndianRupee, ClipboardList, FileText } from 'lucide-react';
@@ -68,8 +69,9 @@ export default function Dashboard() {
     return () => controller.abort();
   }, []);
 
+  if (!user.role) return <LoadingSkeleton />;
   const clientView = user.role === 'CLIENT';
-  if (user.role === 'TEAM_MEMBER') return <AppShell><StaffOverview name={user.name}/></AppShell>;
+  if (user.role === 'TEAM_MEMBER') return <><StaffOverview name={user.name}/></>;
   const now = new Date();
   const openTasks = staffTasks?.filter(task => task.status !== 'COMPLETED') ?? [];
   const dueTasks = [...openTasks].sort((a, b) => a.deadline.localeCompare(b.deadline)).slice(0, 5);
@@ -103,7 +105,7 @@ export default function Dashboard() {
   });
 
   return (
-    <AppShell>
+    <>
       <div className="px-5 md:px-9 py-8 max-w-[1500px] mx-auto">
 
         <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
@@ -154,7 +156,7 @@ export default function Dashboard() {
           <div className="grid gap-5 xl:grid-cols-2">
             <section className="panel overflow-hidden">
               <div className="flex items-center justify-between gap-3 border-b border-slate-100 p-5"><h2 className="flex items-center gap-2 text-lg font-extrabold"><ClipboardList size={19} className="text-brand"/> Upcoming staff tasks</h2><Link href="/tasks" className="text-sm font-bold text-brand">All tasks</Link></div>
-              {!staffTasks ? <p className="p-5 text-sm text-slate-500">{staffError ? 'Team activity unavailable.' : 'Loading tasks…'}</p> : !dueTasks.length ? <p className="p-5 text-sm text-slate-500">No open tasks.</p> : dueTasks.map(task =>
+              {!staffTasks ? staffError ? <p className="p-5 text-sm text-slate-500">Team activity unavailable.</p> : <SkeletonRows label="Loading tasks" /> : !dueTasks.length ? <p className="p-5 text-sm text-slate-500">No open tasks.</p> : dueTasks.map(task =>
                 <Link key={task.id} href={`/tasks?task=${encodeURIComponent(task.id)}`} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3 hover:bg-slate-50">
                   <span className="min-w-0"><span className="block truncate text-sm font-bold">{task.title}</span><span className="text-xs text-slate-600">{task.assignee?.name ?? 'Unassigned'} · {priorities[task.priority]} · {statuses[task.status]}</span></span>
                   <time className="text-xs font-semibold text-slate-600" dateTime={task.deadline}>{taskDateTime.format(new Date(task.deadline))}</time>
@@ -162,7 +164,7 @@ export default function Dashboard() {
             </section>
             <section className="panel overflow-hidden">
               <div className="flex items-center justify-between gap-3 border-b border-slate-100 p-5"><h2 className="flex items-center gap-2 text-lg font-extrabold"><FileText size={19} className="text-brand"/> Recent work logs</h2><Link href="/work-logs" className="text-sm font-bold text-brand">All logs</Link></div>
-              {!workLogs ? <p className="p-5 text-sm text-slate-500">{staffError ? 'Team activity unavailable.' : 'Loading work logs…'}</p> : !workLogs.length ? <p className="p-5 text-sm text-slate-500">No work logs yet.</p> : workLogs.slice(0, 5).map(log =>
+              {!workLogs ? staffError ? <p className="p-5 text-sm text-slate-500">Team activity unavailable.</p> : <SkeletonRows label="Loading work logs" /> : !workLogs.length ? <p className="p-5 text-sm text-slate-500">No work logs yet.</p> : workLogs.slice(0, 5).map(log =>
                 <div key={log.id} className="border-b border-slate-100 px-5 py-3"><div className="flex flex-wrap justify-between gap-2 text-sm"><span className="font-bold">{log.user.name}</span><time className="text-xs text-slate-600" dateTime={log.workDate}>{fmtDate(log.workDate)}</time></div><p className="mt-1 line-clamp-2 text-xs text-slate-600">{log.summary}</p></div>)}
             </section>
           </div>
@@ -345,7 +347,7 @@ export default function Dashboard() {
             {marketingError ? (
               <div role="alert" className="px-5 pb-6 text-sm text-red-600">{marketingError}</div>
             ) : !recentMarketing ? (
-              <div role="status" className="px-5 pb-6 text-sm text-slate-500">Loading ad performance…</div>
+              <SkeletonRows label="Loading ad performance" />
             ) : recentMarketing.length ? recentMarketing.map(item => (
               <div key={item.id} className="px-5 py-4 border-t border-slate-100 flex flex-wrap items-center gap-4">
                 {marketingImageUrls(item)[0] ? (
@@ -380,6 +382,6 @@ export default function Dashboard() {
           </section>
         )}
       </div>
-    </AppShell>
+    </>
   );
 }

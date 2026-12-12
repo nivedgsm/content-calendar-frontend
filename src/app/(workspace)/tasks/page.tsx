@@ -1,9 +1,10 @@
 "use client";
+import { SkeletonRows } from '@/components/loading-skeleton';
+
 
 import { CalendarClock, ClipboardList, MessageSquare, Paperclip, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import AppShell from '@/components/app-shell';
 import { api } from '@/lib/api';
 import { departments, priorities, statuses, taskDateTime, taskTypes, type StaffTask } from '@/lib/staff-tasks';
 import { useUserRole } from '@/lib/use-user-role';
@@ -20,7 +21,7 @@ const priorityColors: Record<StaffTask['priority'], string> = {
 };
 
 export default function TasksPage() {
-  return <AppShell><TaskList/></AppShell>;
+  return <><TaskList/></>;
 }
 
 function TaskList() {
@@ -95,7 +96,7 @@ function TaskList() {
       {error ? <div className="flex flex-wrap items-center gap-3 px-5 py-6">
         <p role="alert" className="text-sm text-red-700">{error}</p>
         <button className="btn btn-light" onClick={() => { setError(''); setReload(value => value + 1); }}>Retry</button>
-      </div> : !visible ? <p role="status" className="p-5 text-sm text-slate-600">Loading tasks…</p> : !visible.length ?
+      </div> : !visible ? <SkeletonRows label="Loading tasks" /> : !visible.length ?
         <p className="px-5 py-10 text-center text-sm text-slate-600">
           {status ? 'No tasks with this status.' : isAdmin ? 'Create a task to assign work to a staff member.' : 'You have no assigned tasks yet.'}
         </p>

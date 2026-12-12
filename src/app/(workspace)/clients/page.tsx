@@ -1,8 +1,9 @@
-﻿
+
 "use client";
+import LoadingSkeleton from '@/components/loading-skeleton';
+
 
 import { useEffect, useState } from 'react';
-import AppShell from '@/components/app-shell';
 import Modal from '@/components/modal';
 import OptionalImageUpload from '@/components/optional-image-upload';
 import { api } from '@/lib/api';
@@ -22,6 +23,7 @@ export default function Clients() {
     email: '',
     color: '#7567F8'
   });
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [invite, setInvite] = useState<any>(null);
   const [accessClient, setAccessClient] = useState<any>(null);
@@ -39,7 +41,7 @@ export default function Clients() {
       setItems(await api('/clients'));
     } catch (e: any) {
       setError(e.message);
-    }
+    } finally { setLoading(false); }
   }
 
   useEffect(() => {
@@ -150,8 +152,9 @@ export default function Clients() {
     }
   }
 
+  if (loading) return <LoadingSkeleton />;
   return (
-    <AppShell>
+    <>
       <div className="px-5 md:px-9 py-8 max-w-[1400px] mx-auto">
 
         <div className="flex flex-wrap justify-between items-end gap-4 mb-7">
@@ -428,6 +431,6 @@ export default function Clients() {
         {resetAccount && <form onSubmit={changeClientPassword} className="mt-4 space-y-3"><label className="block"><span className="label">New password for {resetAccount.name}</span><input type="password" minLength={8} maxLength={72} required className="field" value={newPassword} onChange={e => setNewPassword(e.target.value)}/></label><button className="btn btn-primary">Save new password</button></form>}
       </Modal>}
 
-    </AppShell>
+    </>
   );
 }

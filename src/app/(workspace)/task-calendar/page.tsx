@@ -1,10 +1,11 @@
 "use client";
+import LoadingSkeleton from '@/components/loading-skeleton';
+
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import AppShell from '@/components/app-shell';
 import { api } from '@/lib/api';
 import { priorities, statuses, taskDateTime, type StaffTask } from '@/lib/staff-tasks';
 import { useUserRole } from '@/lib/use-user-role';
@@ -39,7 +40,8 @@ export default function TaskCalendarPage() {
     ...(inMonth(task.deadline) && new Date(task.deadline).getDate() === day ? [{ task, label: 'Deadline', value: task.deadline }] : []),
   ]);
 
-  return <AppShell><div className="mx-auto max-w-[1500px] px-5 py-8 md:px-9">
+  if (!tasks && !error) return <LoadingSkeleton calendar />;
+  return <><div className="mx-auto max-w-[1500px] px-5 py-8 md:px-9">
     <header className="mb-6"><h1 className="text-3xl font-extrabold">Task calendar</h1><p className="mt-1 text-sm text-slate-600">Your task allotted dates and deadlines.</p></header>
     {error && <p role="alert" className="mb-4 text-sm text-red-700">{error}</p>}
     <section className="panel overflow-hidden">
@@ -61,9 +63,8 @@ export default function TaskCalendarPage() {
       </div>
     </section>
     <section className="panel mt-5 p-5"><h2 className="mb-3 text-lg font-extrabold">Deadlines this month</h2>
-      {!tasks && !error && <p className="text-sm text-slate-600">Loading tasks…</p>}
       {tasks && !monthTasks.length && <p className="text-sm text-slate-600">No task deadlines this month.</p>}
       {monthTasks.map(task => <Link key={task.id} href={'/tasks?task=' + encodeURIComponent(task.id)} className="flex flex-wrap justify-between gap-2 border-t border-slate-100 py-3 text-sm hover:text-brand"><span className="font-bold">{task.title} <span className="font-normal text-slate-600">· {priorities[task.priority]} · {statuses[task.status]}</span></span><span>{task.allottedAt && <span>Allotted {taskDateTime.format(new Date(task.allottedAt))} · </span>}Due {taskDateTime.format(new Date(task.deadline))}</span></Link>)}
     </section>
-  </div></AppShell>;
+  </div></>;
 }

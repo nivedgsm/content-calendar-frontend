@@ -1,7 +1,8 @@
 "use client";
+import LoadingSkeleton from '@/components/loading-skeleton';
+
 
 import { useEffect, useState } from 'react';
-import AppShell from '@/components/app-shell';
 import Modal from '@/components/modal';
 import { api, fmtDate } from '@/lib/api';
 import { useUserRole } from '@/lib/use-user-role';
@@ -25,6 +26,7 @@ export default function Shoots() {
   const [editing, setEditing] = useState<any>(null);
   const [viewing, setViewing] = useState<any>(null);
   const [form, setForm] = useState<any>(blank());
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const month = String(date.getFullYear()) + '-' + String(date.getMonth() + 1).padStart(2, '0');
 
@@ -44,7 +46,7 @@ export default function Shoots() {
       setItems(shoots);
       setClients(canManage ? clientList : Array.from(new Map((shoots as any[]).filter(shoot => shoot.client).map(shoot => [shoot.client.id, shoot.client])).values()));
       setError('');
-    } catch (e: any) { setError(e.message); }
+    } catch (e: any) { setError(e.message); } finally { setLoading(false); }
   }
   useEffect(() => { if (role) void load(); }, [filter, role]);
 
@@ -89,7 +91,8 @@ export default function Shoots() {
 
   const monthItems = items.filter(item => dateValue(item.date).startsWith(month));
 
-  return <AppShell><div className="px-4 md:px-8 py-8 max-w-[1600px] mx-auto">
+  if (loading) return <LoadingSkeleton calendar />;
+  return <><div className="px-4 md:px-8 py-8 max-w-[1600px] mx-auto">
     <div className="flex flex-wrap justify-between gap-4 items-end mb-6 print-hide"><div><div className="text-xs font-bold tracking-widest text-brand">{isClient ? 'YOUR PRODUCTION SCHEDULE' : 'PRODUCTION MANAGEMENT'}</div><h1 className="text-3xl font-extrabold mt-2">Shoot calendar</h1><p className="text-sm text-slate-500 mt-1">{isClient ? 'View upcoming shoot days for your brand.' : 'Plan shoot days, crew, locations and shot lists.'}</p></div><div className="flex flex-wrap gap-2"><button className="btn btn-light" onClick={exportCsv}><Download size={15}/> Export CSV</button>{view === 'month' && <button className="btn btn-light" onClick={() => downloadShootCalendarIcs(monthItems, month)}><CalendarDays size={15}/> Calendar file</button>}<button className="btn btn-light" onClick={() => window.print()}><Printer size={15}/> Download PDF</button>{canManage && <button onClick={() => startCreate()} className="btn btn-primary"><Plus size={16}/> Schedule shoot</button>}</div></div>
     {error && <p className="text-sm text-red-600 mb-3 print-hide">{error}</p>}
     <div className="print-only mb-4"><h1 className="text-2xl font-extrabold">Shoot calendar</h1><p className="text-sm text-slate-500">{month} · {view === "month" ? "Calendar" : "List"} view</p></div>
@@ -112,5 +115,5 @@ export default function Shoots() {
         {viewing.notes && <div className="sm:col-span-2"><dt className="label">Production notes</dt><dd className="whitespace-pre-wrap">{viewing.notes}</dd></div>}
       </dl>
     </Modal>}
-  </div></AppShell>;
+  </div></>;
 }

@@ -1,8 +1,9 @@
 
 "use client";
+import LoadingSkeleton from '@/components/loading-skeleton';
+
 
 import { useEffect, useMemo, useState } from 'react';
-import AppShell from '@/components/app-shell';
 import Modal from '@/components/modal';
 import { api, fmtDate, readSnapshot, refreshSnapshot } from '@/lib/api';
 import { adSpendGstNotice, campaignDays, formatMarketingMetrics, marketingCurrency, marketingImageUrls, marketingPeriodSpend, marketingReportCsv, type MarketingActivity, type UploadedMarketingImage } from '@/lib/marketing-performance';
@@ -383,9 +384,11 @@ export default function MarketingPerformance() {
   }
 
   const monthLabel = date.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+  if (loading && !hasReport) return <LoadingSkeleton calendar={monthly && view === 'month'} />;
+
   const visibleList = items.slice().sort((a, b) => new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime());
 
-  return <AppShell>
+  return <>
     <div className="px-4 md:px-8 py-8 max-w-[1500px] mx-auto">
       <div className="flex flex-wrap justify-between gap-4 items-end mb-6 print-hide">
         <div>
@@ -412,7 +415,6 @@ export default function MarketingPerformance() {
       {/* {role === 'CLIENT' && <p className="mb-5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">{adSpendGstNotice}</p>} */}
 
       {clientsError && <p role="alert" className="text-sm text-red-600 mb-4">{clientsError}</p>}
-      {loading && !hasReport && <p role="status" className="text-sm text-slate-500 mb-4 print-hide">Loading ad performance…</p>}
       {error && !editorOpen && <div role="alert" className="panel p-4 text-sm text-red-600 mb-5">{error}</div>}
 
       <section className="panel p-4 calendar-export-panel">
@@ -602,5 +604,5 @@ export default function MarketingPerformance() {
       {selected.notes && <p className="text-sm text-slate-600 mt-4 whitespace-pre-wrap">{selected.notes}</p>}
       <p className="text-xs text-slate-400 mt-5">View only</p>
     </Modal>}
-  </AppShell>;
+  </>;
 }

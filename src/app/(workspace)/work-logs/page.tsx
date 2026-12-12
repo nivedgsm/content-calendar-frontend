@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
-import AppShell from '@/components/app-shell';
-import { api } from '@/lib/api';
+import { api, readSnapshot, refreshSnapshot } from '@/lib/api';
+import { SkeletonRows } from '@/components/loading-skeleton';
 import { useUserRole } from '@/lib/use-user-role';
 import type { StaffAccount, StaffTask } from '@/lib/staff-tasks';
 
@@ -15,6 +15,7 @@ export default function WorkLogsPage() {
   const role = useUserRole();
   const isStaff = role === 'TEAM_MEMBER';
   const [entries, setEntries] = useState<WorkLog[]>([]);
+  const [loadedPath, setLoadedPath] = useState('');
   const [people, setPeople] = useState<StaffAccount[]>([]);
   const [dateFilter, setDateFilter] = useState('');
   const [tasks, setTasks] = useState<StaffTask[]>([]);
@@ -24,17 +25,36 @@ export default function WorkLogsPage() {
   const [error, setError] = useState('');
   const [formError, setFormError] = useState('');
 
-  const load = useCallback(async () => {
-    try { setEntries(await api<WorkLog[]>(`/work-logs${dateFilter ? `?date=${encodeURIComponent(dateFilter)}` : ''}`)); setError(''); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not load work logs.'); }
-  }, [dateFilter]);
+  const entriesPath = `/work-logs${dateFilter ? `?date=${encodeURIComponent(dateFilter)}` : ''}`;
+  const load = useCallback(async (signal?: AbortSignal) => {
+    setError('');
+    try {
+      const result = await refreshSnapshot<WorkLog[]>(entriesPath, signal);
+      if (!signal?.aborted) {
+        setEntries(result);
+        setLoadedPath(entriesPath);
+      }
+    } catch (cause) {
+      if (!signal?.aborted) setError(cause instanceof Error ? cause.message : 'Could not load work logs.');
+    }
+  }, [entriesPath]);
 
   useEffect(() => {
     if (role !== 'TEAM_MEMBER' && role !== 'ADMIN') return;
-    void load();
+    const controller = new AbortController();
+    const previous = readSnapshot<WorkLog[]>(entriesPath);
+    if (previous !== undefined) {
+      setEntries(previous);
+      setLoadedPath(entriesPath);
+    }
+    void load(controller.signal);
+    return () => controller.abort();
+  }, [role, entriesPath, load]);
+
+  useEffect(() => {
     if (role === 'TEAM_MEMBER') void api<StaffTask[]>('/staff-tasks').then(setTasks).catch(() => {});
     if (role === 'ADMIN') void api<StaffAccount[]>('/staff-tasks/assignees').then(result => setPeople(result.filter(person => person.role === 'TEAM_MEMBER'))).catch(() => {});
-  }, [role, load]);
+  }, [role]);
 
   const employees = [...people.map(person => ({ id: person.id, name: person.name })),
     ...entries.filter(entry => !people.some(person => person.id === entry.user.id)).map(entry => entry.user)]
@@ -74,7 +94,7 @@ export default function WorkLogsPage() {
     </li>;
   }
 
-  return <AppShell><div className="mx-auto max-w-[1100px] px-5 py-8 md:px-9">
+  return <><div className="mx-auto max-w-[1100px] px-5 py-8 md:px-9">
     <header className="mb-7 flex flex-wrap items-start justify-between gap-3">
       <div><h1 className="text-3xl font-extrabold">{isStaff ? 'Daily work log' : 'Staff work logs'}</h1><p className="mt-1 text-sm text-slate-600">{isStaff ? 'Record what you worked on each day.' : 'Review daily work recorded by your team.'}</p></div>
       {isStaff && <button type="button" className="btn btn-primary" onClick={() => { setEditing(null); setFormError(''); setOpen(true); }}><Plus size={16}/> Add entry</button>}
@@ -93,12 +113,12 @@ export default function WorkLogsPage() {
       </form>
     </section>}
     {!isStaff && <div className="mb-5 flex flex-wrap items-end gap-3"><label className="block min-w-48 text-sm font-bold text-slate-700"><span className="mb-1.5 block">Filter by date</span><input className="field" type="date" value={dateFilter} onChange={event => setDateFilter(event.target.value)}/></label>{dateFilter && <button type="button" className="btn btn-light" onClick={() => setDateFilter('')}>All dates</button>}</div>}
-    {isStaff ? <section className="panel overflow-hidden"><h2 className="border-b border-slate-100 p-5 text-lg font-extrabold">Entries</h2>{entries.length ? <ul className="divide-y divide-slate-100">{entries.map(renderEntry)}</ul> : <p className="p-6 text-sm text-slate-600">No work log entries yet.</p>}</section>
+    {loadedPath !== entriesPath ? !error && <section className="panel"><SkeletonRows label="Loading work logs" /></section> : isStaff ? <section className="panel overflow-hidden"><h2 className="border-b border-slate-100 p-5 text-lg font-extrabold">Entries</h2>{entries.length ? <ul className="divide-y divide-slate-100">{entries.map(renderEntry)}</ul> : <p className="p-6 text-sm text-slate-600">No work log entries yet.</p>}</section>
       : employees.length ? <div className="space-y-5">{employees.map(person => {
         const logs = entries.filter(entry => entry.user.id === person.id);
         return <section key={person.id} className="panel overflow-hidden"><h2 className="border-b border-slate-100 p-5 text-lg font-extrabold">{person.name}<span className="ml-2 text-sm font-medium text-slate-500">{logs.length} {logs.length === 1 ? 'entry' : 'entries'}</span></h2>
           {logs.length ? <ul className="divide-y divide-slate-100">{logs.map(renderEntry)}</ul> : <p className="p-5 text-sm text-slate-600">No entries{dateFilter ? ' for this date' : ' yet'}.</p>}
         </section>;
       })}</div> : <section className="panel p-6 text-sm text-slate-600">No staff work logs yet.</section>}
-  </div></AppShell>;
+  </div></>;
 }
