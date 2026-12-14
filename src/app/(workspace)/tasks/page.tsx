@@ -6,13 +6,16 @@ import SearchSelect from '@/components/search-select';
 import { CalendarClock, ClipboardList, MessageSquare, Paperclip, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { api } from '@/lib/api';
+import { readSnapshot, refreshSnapshot } from '@/lib/api';
 import { compareTaskDeadlines, departments, priorities, statuses, taskDateTime, taskTypes, type StaffAccount, type StaffTask } from '@/lib/staff-tasks';
 import { useUserRole } from '@/lib/use-user-role';
 import TaskDetails from './task-details';
 import { TaskForm, TaskOptions } from './task-forms';
 
 type Dialog = { type: 'create' } | { type: 'detail'; id: string } | { type: 'edit'; task: StaffTask };
+
+type TaskSort = 'deadline' | 'priority' | 'status';
+const statusOrder = Object.keys(statuses);
 
 const priorityColors: Record<NonNullable<StaffTask['priority']>, string> = {
   URGENT: 'bg-red-100 text-red-800',
@@ -36,7 +39,7 @@ function TaskList() {
   const [employeeId, setEmployeeId] = useState('');
   const [employees, setEmployees] = useState<StaffAccount[]>([]);
   const [employeeError, setEmployeeError] = useState('');
-  const [sort, setSort] = useState<'deadline' | 'priority'>('deadline');
+  const [sort, setSort] = useState<TaskSort>('deadline');
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [reload, setReload] = useState(0);
 
@@ -45,8 +48,11 @@ function TaskList() {
   useEffect(() => {
     if (!role || role === 'CLIENT') return;
     const controller = new AbortController();
-    api<StaffTask[]>('/staff-tasks', { signal: controller.signal })
-      .then(setTasks)
+    const path = '/staff-tasks';
+    const cached = readSnapshot<StaffTask[]>(path);
+    if (cached !== undefined) setTasks(cached);
+    refreshSnapshot<StaffTask[]>(path, controller.signal)
+      .then(items => { if (!controller.signal.aborted) { setTasks(items); setError(''); } })
       .catch(cause => { if (!controller.signal.aborted) setError(cause.message); });
     return () => controller.abort();
   }, [role, reload]);
@@ -54,8 +60,11 @@ function TaskList() {
   useEffect(() => {
     if (!isAdmin) return;
     const controller = new AbortController();
-    api<StaffAccount[]>('/staff-tasks/assignees', { signal: controller.signal })
-      .then(accounts => setEmployees(accounts.filter(account => account.role === 'TEAM_MEMBER')))
+    const path = '/staff-tasks/assignees';
+    const cached = readSnapshot<StaffAccount[]>(path);
+    if (cached !== undefined) setEmployees(cached.filter(account => account.role === 'TEAM_MEMBER'));
+    refreshSnapshot<StaffAccount[]>(path, controller.signal)
+      .then(accounts => { if (!controller.signal.aborted) setEmployees(accounts.filter(account => account.role === 'TEAM_MEMBER')); })
       .catch(() => { if (!controller.signal.aborted) setEmployeeError('Could not load employees.'); });
     return () => controller.abort();
   }, [isAdmin]);
@@ -71,6 +80,7 @@ function TaskList() {
 
   const priorityOrder: Record<NonNullable<StaffTask['priority']>, number> = { URGENT: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
   const visible = tasks?.filter(task => (!status || task.status === status) && (!employeeId || task.assignee?.id === employeeId)).sort((a, b) =>
+    (sort === 'status' ? statusOrder.indexOf(a.status) - statusOrder.indexOf(b.status) : 0) ||
     (sort === 'priority' ? (a.priority ? priorityOrder[a.priority] : 4) - (b.priority ? priorityOrder[b.priority] : 4) : 0)
     || compareTaskDeadlines(a, b)
     || a.id.localeCompare(b.id));
@@ -105,8 +115,9 @@ function TaskList() {
           </label>
           <label className="block min-w-0 text-xs font-bold text-slate-600">
             <span className="mb-1.5 block whitespace-nowrap">Sort by</span>
-            <select className="field w-full min-w-0 py-2 text-sm sm:w-48" value={sort} onChange={event => setSort(event.target.value as 'deadline' | 'priority')}>
+            <select className="field w-full min-w-0 py-2 text-sm sm:w-48" value={sort} onChange={event => setSort(event.target.value as TaskSort)}>
               <option value="deadline">Deadline</option>
+              <option value="status">Status · Not Started first</option>
               <option value="priority">Priority · urgent first</option>
             </select>
           </label>
