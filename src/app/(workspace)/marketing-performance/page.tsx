@@ -14,6 +14,7 @@ import { BarChart3, ChevronLeft, ChevronRight, Copy, Download, ImagePlus, Plus, 
 
 const spendPeriods = [
   ['month', 'Monthly'],
+  ['custom', 'Custom date range'],
   ['7', 'Last 7 days'],
   ['14', 'Last 14 days'],
   ['30', 'Last 30 days'],
@@ -83,6 +84,7 @@ export default function MarketingPerformance() {
   const [filter, setFilter] = useState('');
   const [view, setView] = useState<'month' | 'list'>('month');
   const [spendPeriod, setSpendPeriod] = useState('month');
+  const [customRange, setCustomRange] = useState<{ from: string; to: string } | null>(null);
   const [expandedDays, setExpandedDays] = useState<Set<string>>(() => new Set());
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<MarketingActivity | null>(null);
@@ -109,10 +111,15 @@ export default function MarketingPerformance() {
 
   const clientQuery = canManage && filter ? '&clientId=' + encodeURIComponent(filter) : '';
   const monthly = spendPeriod === 'month';
-  const from = monthly ? first : new Date(now.getFullYear(), now.getMonth(), now.getDate() - Number(spendPeriod) + 1);
-  const until = monthly
-    ? new Date(date.getFullYear(), date.getMonth() + 1, 1)
-    : new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const custom = spendPeriod === 'custom';
+  const nextMonth = new Date(date.getFullYear(), date.getMonth() + 1, 1);
+  const range = customRange ?? { from: dateKey(first), to: dateKey(new Date(date.getFullYear(), date.getMonth() + 1, 0)) };
+  const from = custom ? new Date(range.from + 'T00:00:00')
+    : monthly ? first : new Date(now.getFullYear(), now.getMonth(), now.getDate() - Number(spendPeriod) + 1);
+  const until = custom ? new Date(range.to + 'T00:00:00')
+    : monthly ? nextMonth : new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  if (custom) until.setDate(until.getDate() + 1);
+  const lastDate = dateKey(new Date(until.getFullYear(), until.getMonth(), until.getDate() - 1));
   const activitiesPath = '/marketing-performance?start=' + encodeURIComponent(from.toISOString())
     + '&end=' + encodeURIComponent(until.toISOString()) + clientQuery;
   const hasReport = report?.path === activitiesPath;
@@ -352,7 +359,7 @@ export default function MarketingPerformance() {
   }
 
   async function remove() {
-    if (!editing) return;
+    if (!editing || busy || !window.confirm('Delete this ad creative?')) return;
     setBusy(true);
     setError('');
     try {
@@ -375,7 +382,8 @@ export default function MarketingPerformance() {
       const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }));
       const link = document.createElement('a');
       link.href = url;
-      link.download = 'ad-performance-' + (monthly ? month : spendPeriod + '-days-' + dateKey(now)) + '.csv';
+      const reportPeriod = custom ? range.from + '_to_' + range.to : monthly ? month : spendPeriod + '-days-' + dateKey(now);
+      link.download = 'ad-performance-' + reportPeriod + '.csv';
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (cause) {
@@ -386,7 +394,7 @@ export default function MarketingPerformance() {
   }
 
   const monthLabel = date.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
-  if (loading && !hasReport) return <LoadingSkeleton calendar={monthly && view === 'month'} />;
+  if (loading && !report) return <LoadingSkeleton calendar={monthly && view === 'month'} />;
 
   const visibleList = items.slice().sort((a, b) => new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime());
 
@@ -402,14 +410,35 @@ export default function MarketingPerformance() {
           <select aria-label="Filter ad spend by period" className="field !w-auto !py-2" value={spendPeriod} onChange={event => setSpendPeriod(event.target.value)}>
             {spendPeriods.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
-          <button type="button" className="btn btn-light" disabled={reportBusy} onClick={downloadReport}><Download size={15}/> {reportBusy ? 'Downloading…' : 'Download report (CSV)'}</button>
-          <button className="btn btn-light" onClick={() => window.print()}><Printer size={15}/> Download PDF</button>
+          <button type="button" className="btn btn-light" disabled={reportBusy || !hasReport} onClick={downloadReport}><Download size={15}/> {reportBusy ? 'Downloading…' : 'Download report (CSV)'}</button>
+          <button className="btn btn-light" disabled={!hasReport} onClick={() => window.print()}><Printer size={15}/> Download PDF</button>
           {canManage && <button className="btn btn-primary" onClick={() => startCreate()}><Plus size={16}/> Add creative</button>}
         </div>
       </div>
 
+      {custom && <form className="mb-5 flex flex-wrap items-end gap-2 print-hide" onSubmit={event => {
+        event.preventDefault();
+        const values = new FormData(event.currentTarget);
+        const from = String(values.get('from'));
+        const to = String(values.get('to'));
+        const endInput = event.currentTarget.elements.namedItem('to') as HTMLInputElement;
+        if (to < from) {
+          endInput.setCustomValidity('Choose a To date on or after the From date.');
+          endInput.reportValidity();
+          return;
+        }
+        setCustomRange({ from, to });
+      }} onInput={event => {
+        const endInput = event.currentTarget.elements.namedItem('to') as HTMLInputElement;
+        endInput.setCustomValidity('');
+      }}>
+        <label><span className="label">From</span><input className="field" type="date" name="from" defaultValue={range.from} required/></label>
+        <label><span className="label">To</span><input className="field" type="date" name="to" defaultValue={range.to} required/></label>
+        <button type="submit" className="btn btn-light">Apply dates</button>
+      </form>}
+
       <div className="grid sm:grid-cols-3 gap-3 mb-5">
-        <div className="panel p-4"><div className="text-xs font-bold text-slate-500">Estimated ad spend</div><div className="text-2xl font-extrabold mt-2">{hasReport ? marketingCurrency.format(totalSpend) : '\u2014'}</div><div className="text-xs text-slate-500 mt-1">{dateKey(from)} to {dateKey(new Date(until.getFullYear(), until.getMonth(), until.getDate() - 1))}</div></div>
+        <div className="panel p-4"><div className="text-xs font-bold text-slate-500">Estimated ad spend</div><div className="text-2xl font-extrabold mt-2">{hasReport ? marketingCurrency.format(totalSpend) : '\u2014'}</div><div className="text-xs text-slate-500 mt-1">{dateKey(from)} to {lastDate}</div></div>
         <button type="button" className="panel p-4 text-left hover:border-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand" onClick={() => setActiveListOpen(true)} disabled={!hasReport} aria-label={hasReport ? `Show ${activeCount} currently active ads` : undefined}><div className="text-xs font-bold text-slate-500">Currently active</div><div className="text-2xl font-extrabold mt-2">{hasReport ? activeCount : '\u2014'}</div><div className="mt-1 text-xs font-bold text-brand">View active ads</div></button>
         <div className="panel p-4"><div className="text-xs font-bold text-slate-500">Creatives in this period</div><div className="text-2xl font-extrabold mt-2">{hasReport ? items.length : '\u2014'}</div></div>
       </div>
@@ -497,7 +526,10 @@ export default function MarketingPerformance() {
               <div className="flex flex-wrap items-center gap-2"><b className="text-sm">{item.creativeName}</b><span className="badge bg-slate-100 text-slate-600">{platforms.find(platform => platform[0] === item.platform)?.[1] || item.platform}</span></div>
               <p className="text-xs text-slate-500 mt-1">{item.client?.name || 'Client'} · Uploaded {fmtDate(item.uploadedAt)}{new Date(item.uploadedAt) > now ? ' · Scheduled' : item.takenDownAt ? ' · Taken down ' + fmtDate(item.takenDownAt) : ' · Still active'}</p>
             </div>
-            <div className="font-extrabold">{marketingCurrency.format(periodSpend(item))}</div>
+            <div className="text-right">
+              <div className="text-xs text-slate-500">Total spend</div>
+              <div className="font-extrabold">{marketingCurrency.format(Number(item.spendRupees))}</div>
+            </div>
             <dl className="grid w-full grid-cols-2 gap-3 sm:grid-cols-5">
               {formatMarketingMetrics(item, now, canManage).map(([label, value]) => <div key={label} className="min-w-0">
                 <dt className="text-xs text-slate-500">{label}</dt>
@@ -576,7 +608,7 @@ export default function MarketingPerformance() {
     </Modal>}
 
     {activeListOpen && <Modal title={`Currently active ads (${activeCount})`} onClose={() => setActiveListOpen(false)}>
-      {activeItems.length ? <ul className="divide-y divide-slate-100">{activeItems.map(item => <li key={item.id}><button type="button" className="block w-full py-3 text-left hover:bg-slate-50" onClick={() => { setActiveListOpen(false); setSelected(item); }}><span className="block font-bold text-slate-800">{item.creativeName}</span><span className="mt-1 block text-xs text-slate-600">{item.client?.name || 'Client'} · {platforms.find(platform => platform[0] === item.platform)?.[1] || item.platform} · Started {fmtDate(item.uploadedAt)}</span></button></li>)}</ul>
+      {activeItems.length ? <ul className="divide-y divide-slate-100">{activeItems.map(item => <li key={item.id}><button type="button" className="block w-full py-3 text-left hover:bg-slate-50" onClick={() => { setActiveListOpen(false); openActivity(item); }}><span className="block font-bold text-slate-800">{item.creativeName}</span><span className="mt-1 block text-xs text-slate-600">{item.client?.name || 'Client'} · {platforms.find(platform => platform[0] === item.platform)?.[1] || item.platform} · Started {fmtDate(item.uploadedAt)}</span></button></li>)}</ul>
         : <p className="text-sm text-slate-600">No ads are currently active in this period.</p>}
     </Modal>}
 
