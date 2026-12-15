@@ -32,10 +32,10 @@ export type StaffTask = {
   allottedAt: string | null;
   referenceUrl: string | null;
   driveUrl: string | null;
-  department: keyof typeof departments;
+  department: keyof typeof departments | null;
   priority: keyof typeof priorities | null;
   status: keyof typeof statuses;
-  type: keyof typeof taskTypes;
+  type: keyof typeof taskTypes | null;
   assignee: Person | null;
   _count: { comments: number; attachments: number };
 };

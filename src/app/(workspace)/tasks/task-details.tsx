@@ -103,9 +103,9 @@ export default function TaskDetails({ id, onUpdate, onClose, onEdit, onDeleted }
       {task.description && <p className="whitespace-pre-wrap text-sm leading-6 text-slate-700">{task.description}</p>}
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-3">
         <div><dt className="label">Assigned to</dt><dd>{task.assignee?.name ?? 'Unassigned'}</dd></div>
-        <div><dt className="label">Department</dt><dd>{departments[task.department]}</dd></div>
+        <div><dt className="label">Department</dt><dd>{task.department ? departments[task.department] : 'No department'}</dd></div>
         <div><dt className="label">Priority</dt><dd>{task.priority ? priorities[task.priority] : 'No priority'}</dd></div>
-        <div><dt className="label">Type</dt><dd>{taskTypes[task.type]}</dd></div>
+        <div><dt className="label">Type</dt><dd>{task.type ? taskTypes[task.type] : 'No task type'}</dd></div>
         <div className="col-span-2"><dt className="label">Deadline</dt><dd>{task.deadline ? <time dateTime={task.deadline}>{taskDateTime.format(new Date(task.deadline))}</time> : <span>No deadline</span>}</dd></div>
         <div className="col-span-2"><dt className="label">Allotted</dt><dd>{task.allottedAt ? taskDateTime.format(new Date(task.allottedAt)) : '—'}</dd></div>
       </dl>

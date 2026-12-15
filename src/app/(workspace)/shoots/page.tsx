@@ -1,5 +1,7 @@
 "use client";
 import SearchSelect from '@/components/search-select';
+import EmployeeMultiSelect from '@/components/employee-multi-select';
+import type { StaffAccount } from '@/lib/staff-tasks';
 
 import LoadingSkeleton from '@/components/loading-skeleton';
 
@@ -12,6 +14,7 @@ import { downloadShootCalendarIcs } from '@/lib/calendar-export';
 import { Camera, CalendarDays, ChevronLeft, ChevronRight, Clock, Download, MapPin, Plus, Printer } from 'lucide-react';
 
 const blank = () => ({ title: '', date: new Date().toISOString().slice(0, 10), clientId: '', startTime: '', endTime: '', location: '', crew: '', shotList: '', notes: '' });
+type CrewMember = Pick<StaffAccount, 'id' | 'name'>;
 const dateValue = (value: string) => new Date(value).toISOString().slice(0, 10);
 
 export default function Shoots() {
@@ -22,6 +25,12 @@ export default function Shoots() {
   const [date, setDate] = useState(new Date());
   const [items, setItems] = useState<any[]>([]);
   const [clients, setClients] = useState<any[]>([]);
+  const [productionStaff, setProductionStaff] = useState<StaffAccount[] | null>(null);
+  const [crew, setCrew] = useState<CrewMember[]>([]);
+  const [crewChanged, setCrewChanged] = useState(false);
+  const [crewError, setCrewError] = useState('');
+  const [saveError, setSaveError] = useState('');
+  const [saving, setSaving] = useState(false);
   const [filter, setFilter] = useState('');
   const [view, setView] = useState('month');
   const [open, setOpen] = useState(false);
@@ -34,6 +43,9 @@ export default function Shoots() {
 
   function startCreate(day?: number) {
     setEditing(null);
+    setCrew([]);
+    setCrewChanged(false);
+    setSaveError('');
     setForm({
       ...blank(),
       ...(day === undefined ? {} : { date: month + '-' + String(day).padStart(2, '0') }),
@@ -52,6 +64,17 @@ export default function Shoots() {
   }
   useEffect(() => { if (role) void load(); }, [filter, role]);
 
+  useEffect(() => {
+    if (!open || !canManage) return;
+    const controller = new AbortController();
+    setProductionStaff(null);
+    setCrewError('');
+    api<StaffAccount[]>('/staff-tasks/assignees', { signal: controller.signal })
+      .then(people => setProductionStaff(people.filter(person => person.role === 'TEAM_MEMBER' && person.department === 'PRODUCTION')))
+      .catch(() => { if (!controller.signal.aborted) setCrewError('Could not load Production employees.'); });
+    return () => controller.abort();
+  }, [open, canManage]);
+
   const first = new Date(date.getFullYear(), date.getMonth(), 1);
   const offset = (first.getDay() + 6) % 7;
   const days = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
@@ -64,6 +87,9 @@ export default function Shoots() {
   function edit(item: any) {
     if (!canManage) return;
     setEditing(item);
+    setCrew(item.crewMembers ?? []);
+    setCrewChanged(false);
+    setSaveError('');
     setForm({ ...item, clientId: item.clientId || item.client?.id || '', date: dateValue(item.date), startTime: item.startTime ?? '', endTime: item.endTime ?? '' });
     setOpen(true);
   }
@@ -73,10 +99,18 @@ export default function Shoots() {
   }
   async function save(e: React.FormEvent) {
     e.preventDefault();
+    if (saving || (!editing && !productionStaff)) return;
+    setSaving(true);
+    setSaveError('');
     try {
-      await api(editing ? `/shoots/${editing.id}` : '/shoots', { method: editing ? 'PUT' : 'POST', body: JSON.stringify(form) });
+      const payload = { ...form, crewIds: !editing || crewChanged ? crew.map(person => person.id) : undefined };
+      await api(editing ? `/shoots/${editing.id}` : '/shoots', { method: editing ? 'PUT' : 'POST', body: JSON.stringify(payload) });
       setOpen(false); setEditing(null); setForm(blank()); await load();
-    } catch (e: any) { setError(e.message); }
+    } catch (cause) {
+      setSaveError(cause instanceof Error ? cause.message : 'Could not save the shoot.');
+    } finally {
+      setSaving(false);
+    }
   }
   async function remove() {
     if (!editing || !confirm('Delete this shoot?')) return;
@@ -105,7 +139,18 @@ export default function Shoots() {
     </div>
     {view === 'month' && <div className="flex flex-wrap gap-4 mt-4 text-[10px] text-slate-500">{clients.map(c => <span key={c.id} className="flex min-w-0 max-w-full items-center gap-2"><i className="h-2 w-2 shrink-0 rounded-full" style={{ background: c.color || '#7567F8' }}/><span className="min-w-0 [overflow-wrap:anywhere]">{c.name}</span></span>)}</div>}
     {!items.length && <div className="panel p-12 mt-4 text-center text-slate-400">No shoots scheduled yet.</div>}
-    {open && canManage && <Modal title={editing ? 'Edit shoot day' : 'Schedule a shoot day'} onClose={() => { setOpen(false); setEditing(null); }}><form onSubmit={save} className="grid sm:grid-cols-2 gap-4"><div className="sm:col-span-2"><label className="label">Shoot title</label><input className="field" required value={form.title} onChange={e => setForm({ ...form, title: e.target.value })}/></div><div><label className="label">Client</label><SearchSelect label="Search clients" required options={clients} value={form.clientId} onChange={clientId => setForm({ ...form, clientId })} /></div><div><label className="label">Date</label><input type="date" className="field" required value={form.date} onChange={e => setForm({ ...form, date: e.target.value })}/></div>{[['startTime','Start time (optional)'],['endTime','End time (optional)'],['location','Location'],['crew','Crew']].map(([k,l]) => <div key={k}><label className="label">{l}</label><input className="field" type={k.includes('Time') ? 'time' : 'text'} value={form[k]} onChange={e => setForm({ ...form, [k]: e.target.value })}/></div>)}<div className="sm:col-span-2"><label className="label">Shot list</label><textarea rows={3} className="field" value={form.shotList} onChange={e => setForm({ ...form, shotList: e.target.value })}/></div><div className="sm:col-span-2"><label className="label">Production notes</label><textarea rows={2} className="field" value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })}/></div><div className="sm:col-span-2 flex gap-2">{editing && isAdmin && <button type="button" className="btn btn-light text-red-600" onClick={remove}>Delete</button>}<button className="btn btn-primary flex-1">{editing ? 'Save changes' : 'Save shoot day'}</button></div></form></Modal>}
+    {open && canManage && <Modal title={editing ? 'Edit shoot day' : 'Schedule a shoot day'} onClose={() => { if (!saving) { setOpen(false); setEditing(null); } }}><form onSubmit={save} className="grid sm:grid-cols-2 gap-4"><div className="sm:col-span-2"><label className="label">Shoot title</label><input className="field" required value={form.title} onChange={e => setForm({ ...form, title: e.target.value })}/></div><div><label className="label">Client</label><SearchSelect label="Search clients" required options={clients} value={form.clientId} onChange={clientId => setForm({ ...form, clientId })} /></div><div><label className="label">Date</label><input type="date" className="field" required value={form.date} onChange={e => setForm({ ...form, date: e.target.value })}/></div>{[['startTime','Start time (optional)'],['endTime','End time (optional)'],['location','Location']].map(([k,l]) => <div key={k}><label className="label">{l}</label><input className="field" type={k.includes('Time') ? 'time' : 'text'} value={form[k]} onChange={e => setForm({ ...form, [k]: e.target.value })}/></div>)}
+      <div>
+        <span className="label">Crew</span>
+        {productionStaff?.length || (productionStaff && crew.length) ? <EmployeeMultiSelect
+          label="Search Production employees"
+          options={productionStaff}
+          selected={crew}
+          onChange={people => { setCrew(people); setCrewChanged(true); }}
+        /> : <p className="text-sm text-slate-500">{crewError || (productionStaff ? 'No Production employees available.' : 'Loading Production employees…')}</p>}
+        {editing?.crew && !crewChanged && !crew.length && <p className="mt-2 text-sm text-slate-500">Saved crew: {editing.crew}</p>}
+      </div>
+      <div className="sm:col-span-2"><label className="label">Shot list</label><textarea rows={3} className="field" value={form.shotList} onChange={e => setForm({ ...form, shotList: e.target.value })}/></div><div className="sm:col-span-2"><label className="label">Production notes</label><textarea rows={2} className="field" value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })}/></div>{saveError && <p className="sm:col-span-2 text-sm text-red-700" role="alert">{saveError}</p>}<div className="sm:col-span-2 flex gap-2">{editing && isAdmin && <button type="button" className="btn btn-light text-red-600" disabled={saving} onClick={remove}>Delete</button>}<button className="btn btn-primary flex-1" disabled={saving || (!editing && !productionStaff)}>{saving ? 'Saving…' : editing ? 'Save changes' : 'Save shoot day'}</button></div></form></Modal>}
     {viewing && <Modal title={viewing.title} onClose={() => setViewing(null)}>
       <dl className="grid gap-4 text-sm sm:grid-cols-2">
         <div><dt className="label">Client</dt><dd>{viewing.client?.name || '—'}</dd></div>

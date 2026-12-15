@@ -143,7 +143,9 @@ function TaskList() {
             <span className="mt-1 line-clamp-2 whitespace-pre-line text-sm text-slate-600">{task.description}</span>
             <span className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs font-semibold text-slate-600">
               <span>{task.assignee?.name ?? 'Unassigned'}</span>
-              <span>{departments[task.department]} · {taskTypes[task.type]}</span>
+              {(task.department || task.type) && <span>{[
+                task.department && departments[task.department], task.type && taskTypes[task.type],
+              ].filter(Boolean).join(' · ')}</span>}
               <span className="inline-flex items-center gap-1"><CalendarClock size={14}/> {task.deadline ? <time dateTime={task.deadline}>{taskDateTime.format(new Date(task.deadline))}</time> : <span>No deadline</span>}</span>
               {task._count.comments > 0 && <span className="inline-flex items-center gap-1"><MessageSquare size={14}/> {task._count.comments} {task._count.comments === 1 ? 'comment' : 'comments'}</span>}
               {task._count.attachments > 0 && <span className="inline-flex items-center gap-1"><Paperclip size={14}/> {task._count.attachments} {task._count.attachments === 1 ? 'file' : 'files'}</span>}
@@ -155,9 +157,9 @@ function TaskList() {
     {(dialog?.type === 'create' || dialog?.type === 'edit') && <TaskForm
       task={dialog.type === 'edit' ? dialog.task : undefined}
       onClose={() => setDialog(dialog.type === 'edit' ? { type: 'detail', id: dialog.task.id } : null)}
-      onSaved={task => {
-        updateList(task);
-        setDialog({ type: 'detail', id: task.id });
+      onSaved={saved => {
+        saved.forEach(updateList);
+        setDialog(saved.length === 1 ? { type: 'detail', id: saved[0].id } : null);
       }}
     />}
     {dialog?.type === 'detail' && <TaskDetails id={dialog.id} onUpdate={updateList} onClose={() => setDialog(null)}

@@ -390,8 +390,8 @@ export default function Dashboard() {
           </section>
         )}
       </div>
-      {newTaskOpen && user.role === 'ADMIN' && <TaskForm onClose={() => setNewTaskOpen(false)} onSaved={task => {
-        setStaffTasks(current => current && [...current.filter(item => item.id !== task.id), task]);
+      {newTaskOpen && user.role === 'ADMIN' && <TaskForm onClose={() => setNewTaskOpen(false)} onSaved={saved => {
+        setStaffTasks(current => current && [...current.filter(item => !saved.some(task => task.id === item.id)), ...saved]);
         setNewTaskOpen(false);
         setTaskReload(current => current + 1);
       }} />}

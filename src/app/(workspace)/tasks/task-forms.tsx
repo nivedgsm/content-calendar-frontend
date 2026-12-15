@@ -3,8 +3,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import Modal from '@/components/modal';
 import SearchSelect from '@/components/search-select';
+import EmployeeMultiSelect from '@/components/employee-multi-select';
 import { api } from '@/lib/api';
-import { departmentChoices, maxTaskAttachmentBytes, priorities, statuses, taskTypes, type StaffAccount, type StaffTask } from '@/lib/staff-tasks';
+import { departmentChoices, departments, maxTaskAttachmentBytes, priorities, taskTypes, type StaffAccount, type StaffTask } from '@/lib/staff-tasks';
 
 export function TaskOptions({ options }: { options: Record<string, string> }) {
   return <>{Object.entries(options).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</>;
@@ -17,16 +18,21 @@ function localDeadline(iso: string) {
 
 export function TaskForm({ task, onSaved, onClose }: {
   task?: StaffTask;
-  onSaved: (task: StaffTask) => void;
+  onSaved: (tasks: StaffTask[]) => void;
   onClose: () => void;
 }) {
   const [assignees, setAssignees] = useState<StaffAccount[] | null>(null);
-  const [assigneeId, setAssigneeId] = useState(task?.assignee?.id ?? '');
+  const [assigneeIds, setAssigneeIds] = useState<string[]>(task?.assignee ? [task.assignee.id] : []);
+  const selectedAssignees = assignees?.filter(person => assigneeIds.includes(person.id)) ?? [];
+  const departmentOptions = task?.department
+    ? { ...departmentChoices, [task.department]: departments[task.department] }
+    : departmentChoices;
   const [listError, setListError] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [materials, setMaterials] = useState<File[]>([]);
-  const [savedTask, setSavedTask] = useState<StaffTask | null>(null);
+  const [savedTasks, setSavedTasks] = useState<StaffTask[] | null>(null);
+  const [pendingUploads, setPendingUploads] = useState<{ taskId: string; file: File }[]>([]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -41,38 +47,53 @@ export function TaskForm({ task, onSaved, onClose }: {
     const fields = Object.fromEntries(new FormData(event.currentTarget));
     delete fields.materials;
     setError('');
+    if (!savedTasks && !selectedAssignees.length) {
+      setError('Choose at least one employee.');
+      return;
+    }
     if (materials.some(file => file.size > maxTaskAttachmentBytes)) {
       setError('Each material must be 4 MB or smaller.');
       return;
     }
     setBusy(true);
-    let persisted = savedTask;
+    let saved = savedTasks;
+    let uploads = pendingUploads;
     try {
-      const localTime = String(fields.deadline);
-      const deadline = !localTime ? null : task?.deadline && localDeadline(task.deadline) === localTime
-        ? task.deadline : new Date(localTime).toISOString();
-      const allottedLocal = String(fields.allottedAt);
-      const allottedAt = task?.allottedAt && localDeadline(task.allottedAt) === allottedLocal ? task.allottedAt : new Date(allottedLocal).toISOString();
-      let saved = savedTask;
       if (!saved) {
-        saved = await api<StaffTask>(task ? '/staff-tasks/' + task.id : '/staff-tasks', {
-          method: task ? 'PATCH' : 'POST',
-          body: JSON.stringify({ ...fields, deadline, priority: fields.priority || null, allottedAt, referenceUrl: fields.referenceUrl || undefined, driveUrl: fields.driveUrl || undefined }),
-        });
-        setSavedTask(saved);
-        persisted = saved;
+        const localTime = String(fields.deadline);
+        const deadline = !localTime ? null : task?.deadline && localDeadline(task.deadline) === localTime
+          ? task.deadline : new Date(localTime).toISOString();
+        const allottedLocal = String(fields.allottedAt);
+        const allottedAt = task?.allottedAt && localDeadline(task.allottedAt) === allottedLocal ? task.allottedAt : new Date(allottedLocal).toISOString();
+        const payload = {
+          ...fields, deadline, allottedAt, priority: fields.priority || null,
+          department: fields.department || null, type: fields.type || null,
+          referenceUrl: fields.referenceUrl || undefined, driveUrl: fields.driveUrl || undefined,
+        };
+        saved = task
+          ? [await api<StaffTask>('/staff-tasks/' + task.id, {
+            method: 'PATCH', body: JSON.stringify({ ...payload, assigneeId: selectedAssignees[0].id }),
+          })]
+          : await api<StaffTask[]>('/staff-tasks/assignments', {
+            method: 'POST', body: JSON.stringify({ ...payload, assigneeIds: selectedAssignees.map(person => person.id) }),
+          });
+        uploads = saved.flatMap(item => materials.map(file => ({ taskId: item.id, file })));
+        setSavedTasks(saved);
+        setPendingUploads(uploads);
       }
-      for (const file of materials) {
+      for (const { taskId, file } of uploads) {
         const upload = new FormData();
         upload.set('kind', 'REFERENCE');
         upload.set('fileName', file.name);
         upload.set('file', file);
-        saved = await api<StaffTask>('/staff-tasks/' + saved.id + '/attachments', { method: 'POST', body: upload });
-        setMaterials(current => current.filter(item => item !== file));
+        const updated = await api<StaffTask>('/staff-tasks/' + taskId + '/attachments', { method: 'POST', body: upload });
+        saved = saved.map(item => item.id === taskId ? updated : item);
+        setSavedTasks(saved);
+        setPendingUploads(current => current.slice(1));
       }
       onSaved(saved);
     } catch (cause) {
-      setError((persisted ? 'Task saved, but a material could not be uploaded. Retry to upload the remaining files. ' : '') +
+      setError((saved ? 'Assignments saved. Retry to upload the remaining files. ' : '') +
         (cause instanceof Error ? cause.message : 'Could not save the task.'));
     } finally {
       setBusy(false);
@@ -81,55 +102,60 @@ export function TaskForm({ task, onSaved, onClose }: {
 
   return <Modal title={task ? 'Edit task' : 'New task'} onClose={() => { if (!busy) onClose(); }}>
     <form className="space-y-4" onSubmit={save}>
-      <label className="block">
-        <span className="label">Task title</span>
-        <input name="title" className="field" required maxLength={160} defaultValue={task?.title}/>
-      </label>
-      <label className="block">
-        <span className="label">Task description (optional)</span>
-        <textarea name="description" className="field" maxLength={5000} rows={4} defaultValue={task?.description}/>
-      </label>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <span className="label">Assigned to</span>
-          {assignees ? <SearchSelect label="Search employees" name="assigneeId" options={assignees} value={assigneeId} onChange={setAssigneeId} required />
-            : <p className="text-sm text-slate-500">{listError || 'Loading staff members…'}</p>}
+      <fieldset className="min-w-0 space-y-4" disabled={busy || !!savedTasks}>
+        <label className="block">
+          <span className="label">Task title</span>
+          <input name="title" className="field" required maxLength={160} defaultValue={task?.title}/>
+        </label>
+        <label className="block">
+          <span className="label">Task description (optional)</span>
+          <textarea name="description" className="field" maxLength={5000} rows={4} defaultValue={task?.description}/>
+        </label>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <span className="label">Assigned to</span>
+            {assignees ? (task
+              ? <SearchSelect label="Search employees" options={assignees} value={assigneeIds[0] ?? ''} onChange={id => setAssigneeIds([id])} required />
+              : <EmployeeMultiSelect label="Search employees" options={assignees} selected={selectedAssignees}
+                onChange={people => setAssigneeIds(people.map(person => person.id))} />)
+              : <p className="text-sm text-slate-500">{listError || 'Loading staff members…'}</p>}
+          </div>
+          <label>
+            <span className="label">Department (optional)</span>
+            <select name="department" className="field" defaultValue={task?.department ?? ''}>
+              <option value="">No department</option>
+              <TaskOptions options={departmentOptions}/>
+            </select>
+          </label>
+          <label>
+            <span className="label">Priority (optional)</span>
+            <select name="priority" className="field" defaultValue={task?.priority ?? ''}><option value="">No priority</option><TaskOptions options={priorities}/></select>
+          </label>
+          <label>
+            <span className="label">Type (optional)</span>
+            <select name="type" className="field" defaultValue={task?.type ?? ''}>
+              <option value="">No task type</option>
+              <TaskOptions options={taskTypes}/>
+            </select>
+          </label>
+          <label className="min-w-0">
+            <span className="label">Task allotted (local time)</span>
+            <input name="allottedAt" type="datetime-local" className="field" required defaultValue={task?.allottedAt ? localDeadline(task.allottedAt) : localDeadline(new Date().toISOString())}/>
+          </label>
+          <label className="min-w-0">
+            <span className="label">Deadline (optional, local time)</span>
+            <input name="deadline" type="datetime-local" className="field" defaultValue={task?.deadline ? localDeadline(task.deadline) : undefined}/>
+          </label>
         </div>
-        <label>
-          <span className="label">Department</span>
-          <select name="department" className="field" defaultValue={task?.department ?? ''} required>
-            <option value="" disabled>Choose a department</option>
-            <TaskOptions options={departmentChoices}/>
-          </select>
-        </label>
-        <label>
-          <span className="label">Priority (optional)</span>
-          <select name="priority" className="field" defaultValue={task?.priority ?? ''}><option value="">No priority</option><TaskOptions options={priorities}/></select>
-        </label>
-        <label>
-          <span className="label">Type</span>
-          <select name="type" className="field" defaultValue={task?.type ?? ''} required>
-            <option value="" disabled>Choose a task type</option>
-            <TaskOptions options={taskTypes}/>
-          </select>
-        </label>
-        <label className="min-w-0">
-          <span className="label">Task allotted (local time)</span>
-          <input name="allottedAt" type="datetime-local" className="field" required defaultValue={task?.allottedAt ? localDeadline(task.allottedAt) : localDeadline(new Date().toISOString())}/>
-        </label>
-        <label className="min-w-0">
-          <span className="label">Deadline (optional, local time)</span>
-          <input name="deadline" type="datetime-local" className="field" defaultValue={task?.deadline ? localDeadline(task.deadline) : undefined}/>
-        </label>
-      </div>
-      <label className="block"><span className="label">Reference link</span><input name="referenceUrl" type="url" className="field" placeholder="https://…" defaultValue={task?.referenceUrl ?? ''}/></label>
-      <label className="block"><span className="label">Google Drive upload link</span><input name="driveUrl" type="url" className="field" placeholder="https://drive.google.com/…" defaultValue={task?.driveUrl ?? ''}/></label>
-      <label className="block"><span className="label">Optional task materials</span><input name="materials" type="file" multiple className="field" disabled={busy} onChange={event => setMaterials(Array.from(event.target.files ?? []))}/><span className="mt-1 block text-xs text-slate-500">Documents for the assignee. Up to {maxTaskAttachmentBytes / 1024 / 1024} MB per file.</span></label>
+        <label className="block"><span className="label">Reference link</span><input name="referenceUrl" type="url" className="field" placeholder="https://…" defaultValue={task?.referenceUrl ?? ''}/></label>
+        <label className="block"><span className="label">Google Drive upload link</span><input name="driveUrl" type="url" className="field" placeholder="https://drive.google.com/…" defaultValue={task?.driveUrl ?? ''}/></label>
+        <label className="block"><span className="label">Optional task materials</span><input name="materials" type="file" multiple className="field" disabled={busy} onChange={event => setMaterials(Array.from(event.target.files ?? []))}/><span className="mt-1 block text-xs text-slate-500">Documents for all selected employees. Up to {maxTaskAttachmentBytes / 1024 / 1024} MB per file.</span></label>
+      </fieldset>
       {error && <p className="text-sm text-red-700" role="alert">{error}</p>}
       <div className="flex justify-end gap-2">
         <button type="button" className="btn btn-light" disabled={busy} onClick={onClose}>Cancel</button>
-        <button className="btn btn-primary disabled:opacity-50" disabled={busy || !assignees?.length}>
-          {busy ? 'Saving…' : task ? 'Save changes' : 'Create task'}
+        <button className="btn btn-primary disabled:opacity-50" disabled={busy || (!savedTasks && !selectedAssignees.length)}>
+          {busy ? 'Saving…' : savedTasks ? 'Retry uploads' : task ? 'Save changes' : selectedAssignees.length > 1 ? 'Create tasks' : 'Create task'}
         </button>
       </div>
     </form>
