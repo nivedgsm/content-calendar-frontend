@@ -12,6 +12,7 @@ export type MarketingActivity = {
   platform: string;
   uploadedAt: string;
   spendRupees: string | number;
+  fixedDailySpendRupees?: string | number | null;
   location: string | null;
   showDailySpendToClient: boolean;
   totalImpressions: number | null;
@@ -58,8 +59,11 @@ export function campaignDays(uploadedAt: string, takenDownAt: string | null, now
   return dayIndex(end) - dayIndex(start) + 1;
 }
 
-export function dailySpend(spend: string | number, uploadedAt: string, takenDownAt: string | null, now: Date) {
-  const days = campaignDays(uploadedAt, takenDownAt, now);
+export function dailySpend(item: MarketingActivity, now: Date) {
+  if (item.fixedDailySpendRupees != null) return marketingCurrency.format(Number(item.fixedDailySpendRupees));
+
+  const spend = item.spendRupees;
+  const days = campaignDays(item.uploadedAt, item.takenDownAt, now);
   return spend === '' || days === 0 ? '\u2014' : marketingCurrency.format(Number(spend) / days);
 }
 
@@ -76,7 +80,7 @@ export function formatMarketingMetrics(item: MarketingActivity, now: Date, canMa
     ['Cost per result', item.costPerResult == null ? '—' : marketingCurrency.format(Number(item.costPerResult))],
   ];
   if (canSeeDailySpend(item, canManage)) {
-    metrics.unshift(['Daily spend', dailySpend(item.spendRupees, item.uploadedAt, item.takenDownAt, now)]);
+    metrics.unshift(['Daily spend', dailySpend(item, now)]);
   }
   return metrics;
 }
@@ -88,7 +92,7 @@ export function marketingReportCsv(items: MarketingActivity[], now: Date, canMan
     ...items.map(item => [
       item.client?.name, item.creativeName, item.platform, item.location, item.uploadedAt, item.takenDownAt,
       periodSpend ? periodSpend(item).toFixed(2) : item.spendRupees, canSeeDailySpend(item, canManage)
-        ? dailySpend(item.spendRupees, item.uploadedAt, item.takenDownAt, now) : '',
+        ? dailySpend(item, now) : '',
       item.totalImpressions, item.totalReach, item.totalResult, item.costPerResult,
     ]),
   ];

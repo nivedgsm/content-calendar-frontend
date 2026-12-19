@@ -47,6 +47,7 @@ const blank = (clientId = '') => ({
   uploadedAt: toLocalDateTime(new Date().toISOString()),
   spend: '0',
   spendBasis: 'total' as 'total' | 'daily',
+  fixedDailySpend: null as string | null,
   location: '',
   showDailySpendToClient: true,
   totalImpressions: '',
@@ -97,7 +98,8 @@ export default function MarketingPerformance() {
     ? (form.spendBasis === 'daily' ? Number(form.spend) * runDays : Number(form.spend) / runDays).toFixed(2)
     : '';
   const totalInput = form.spendBasis === 'total' ? form.spend : calculatedSpend;
-  const dailyInput = form.spendBasis === 'daily' ? form.spend : calculatedSpend;
+  const dailySpendPaused = form.fixedDailySpend !== null;
+  const dailyInput = form.fixedDailySpend ?? (form.spendBasis === 'daily' ? form.spend : calculatedSpend);
   const [reportBusy, setReportBusy] = useState(false);
   const now = new Date();
   const [pendingImages, setPendingImages] = useState<PendingImage[]>([]);
@@ -196,6 +198,7 @@ export default function MarketingPerformance() {
       uploadedAt: toLocalDateTime(item.uploadedAt),
       spend: String(item.spendRupees ?? 0),
       spendBasis: 'total',
+      fixedDailySpend: item.fixedDailySpendRupees == null ? null : Number(item.fixedDailySpendRupees).toFixed(2),
       location: item.location ?? '',
       showDailySpendToClient: item.showDailySpendToClient !== false,
       totalImpressions: String(item.totalImpressions ?? ''),
@@ -313,6 +316,7 @@ export default function MarketingPerformance() {
         platform: form.platform,
         uploadedAt: toIso(form.uploadedAt),
         spendRupees: Number(totalInput),
+        fixedDailySpendRupees: form.fixedDailySpend === null ? null : Number(form.fixedDailySpend),
         location: form.location.trim() || null,
         showDailySpendToClient: form.showDailySpendToClient,
         totalImpressions: optionalNumber(form.totalImpressions),
@@ -566,7 +570,17 @@ export default function MarketingPerformance() {
                 Show to clients
               </button>
             </div>
-            <input id="daily-spend" className="field" type="number" min="0" max="9999999999.99" step="0.01" value={dailyInput} onChange={event => setForm({ ...form, spend: event.target.value, spendBasis: 'daily' })} required={form.spendBasis === 'daily'} aria-describedby="daily-spend-description"/><span id="daily-spend-description" className="text-xs text-slate-500">Edit either spend field. The calculation includes both campaign dates and uses today for ads still running.</span>
+            <button type="button" className="btn btn-light text-xs my-2"
+              disabled={!dailySpendPaused && (dailyInput === '' || totalInput === '')}
+              onClick={() => setForm({
+                ...form,
+                spend: totalInput,
+                spendBasis: 'total',
+                fixedDailySpend: dailySpendPaused ? null : dailyInput,
+              })}>
+              {dailySpendPaused ? 'Resume calculation' : 'Pause calculation'}
+            </button>
+            <input id="daily-spend" className="field" type="number" min="0" max="9999999999.99" step="0.01" value={dailyInput} readOnly={dailySpendPaused} onChange={event => setForm({ ...form, spend: event.target.value, spendBasis: 'daily' })} required={form.spendBasis === 'daily'} aria-describedby="daily-spend-description"/><span id="daily-spend-description" className="text-xs text-slate-500">{dailySpendPaused ? 'Daily spend stays fixed until you resume the calculation.' : 'Edit either spend field. The calculation includes both campaign dates and uses today for ads still running.'}</span>
           </div>
           <label className="block"><span className="label">Cost per result (₹)</span><input className="field" type="number" min="0" max="9999999999.99" step="0.01" value={form.costPerResult} onChange={event => setForm({ ...form, costPerResult: event.target.value })}/></label>
           <label className="block"><span className="label">Total impressions</span><input className="field" type="number" min="0" max="2147483647" step="1" value={form.totalImpressions} onChange={event => setForm({ ...form, totalImpressions: event.target.value })}/></label>
