@@ -3,7 +3,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { BarChart3, CalendarDays, ClipboardList, FileText, LayoutDashboard, LogOut, Mail, Settings, UserRound, Users, Video, type LucideIcon } from 'lucide-react';
+import { BarChart3, CalendarDays, ChevronDown, ChevronRight, ClipboardList, FileText, LayoutDashboard, LogOut, Mail, Settings, UserRound, Users, Video, type LucideIcon } from 'lucide-react';
 import NotificationsBell from '@/components/notifications-bell';
 import LoadingSkeleton, { SkeletonBlock } from '@/components/loading-skeleton';
 import { API_BASE, api } from '@/lib/api';
@@ -24,6 +24,9 @@ const productionStaffLinks: readonly NavItem[] = [...staffLinks, ['/shoots', 'Sh
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const router = useRouter();
+  const [openSections, setOpenSections] = useState(() => new Set(
+    adminSections.filter(section => section.links.some(([href]) => href === path)).map(section => section.title),
+  ));
   const [role, setRole] = useState('');
   const [staffName, setStaffName] = useState('');
   const [accountEmail, setAccountEmail] = useState('');
@@ -202,10 +205,30 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         {switchError && <p role="alert" className="mt-2 text-xs text-red-300">{switchError}</p>}
       </div>}
       {role === 'ADMIN' ? <nav aria-label="Media company navigation" className="space-y-5">
-        {adminSections.map(section => <div key={section.title}>
-          <div className="workspace-label mb-2 px-3 text-[10px] font-bold uppercase tracking-[.16em] text-slate-500">{section.title}</div>
-          {section.links.map(([href, label, Icon]) => <Link key={href} href={href} className={'nav-link ' + (path === href ? 'active' : '')}><Icon size={18}/><span className="nav-label">{label}</span></Link>)}
-        </div>)}
+        {adminSections.map(section => {
+          const open = openSections.has(section.title);
+          const sectionId = 'sidebar-' + section.title.toLowerCase();
+          return <div key={section.title}>
+            <div className="flex items-center justify-between gap-2 px-3 max-[850px]:justify-center max-[850px]:px-0">
+              <span className="workspace-label text-[10px] font-bold uppercase tracking-[.16em] text-slate-400">{section.title}</span>
+              <button type="button" aria-label={(open ? 'Collapse ' : 'Expand ') + section.title}
+                aria-expanded={open} aria-controls={sectionId}
+                className="grid size-7 shrink-0 place-items-center rounded text-slate-400 hover:bg-white/10 hover:text-white"
+                onClick={() => setOpenSections(current => {
+                  const next = new Set(current);
+                  if (next.has(section.title)) next.delete(section.title);
+                  else next.add(section.title);
+                  return next;
+                })}>
+                {open ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+              </button>
+            </div>
+            <div id={sectionId} hidden={!open}>
+              {section.links.map(([href, label, Icon]) => <Link key={href} href={href} aria-label={label}
+                aria-current={path === href ? 'page' : undefined} className={'nav-link ' + (path === href ? 'active' : '')}><Icon size={18}/><span className="nav-label">{label}</span></Link>)}
+            </div>
+          </div>;
+        })}
       </nav> : <><div className="workspace-label mb-2 px-3 text-[10px] font-bold uppercase tracking-[.16em] text-slate-500">My workspace</div>
         <nav aria-label="Workspace navigation">{links.map(([href, label, Icon]) => <Link key={href} href={href} prefetch={role === 'TEAM_MEMBER' && href === '/shoots' ? false : undefined} className={'nav-link ' + (path === href ? 'active' : '')}><Icon size={18}/><span className="nav-label">{label}</span></Link>)}</nav></>}
       <div className="mt-auto">
@@ -216,11 +239,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           : <div className="mt-5 rounded-xl bg-[#24283e] p-3 nav-label"><div className="break-words text-xs font-bold">{companyName || 'Media company'}</div><div className="mt-1 text-[10px] text-slate-400">Media company workspace</div></div>}
       </div>
     </aside>
-    <main className="main-area">
+    <main className={"main-area" + (["/leads", "/employees", "/settings"].includes(path) ? " bg-[#f9f5f6]" : "")}>
       <div className="flex flex-col px-5 pt-4 md:px-9 max-[767px]:sticky max-[767px]:top-0 max-[767px]:z-40 max-[767px]:border-b max-[767px]:border-slate-100 max-[767px]:bg-white max-[767px]:px-4 max-[767px]:py-3 max-[767px]:shadow-sm print-hide">
         <div className="flex items-center justify-end max-[767px]:justify-between">
           <Link href="/dashboard" className="hidden min-w-0 items-center gap-2 font-extrabold max-[767px]:flex"><Image src="/mascot-logo.png" alt="" width={32} height={23} className="h-8 w-8 shrink-0 object-contain"/>Global Studio Media</Link>
-          <div className="flex items-center gap-3"><NotificationsBell/><button onClick={logout} className="hidden min-h-11 shrink-0 px-1 text-xs text-slate-600 max-[767px]:block">Sign out</button></div>
+          {path === '/leads' && <nav aria-label="Breadcrumb" className="mr-auto hidden items-center gap-2 text-xs text-slate-500 md:flex">
+            <Link href="/dashboard" className="hover:text-black">Workspace</Link><ChevronRight size={12} /><span aria-current="page" className="text-slate-900">Leads</span>
+          </nav>}
+          <div className="flex items-center gap-3"><NotificationsBell/>{path === '/leads' && <Link href="/settings" aria-label="Workspace settings" className="hidden size-9 place-items-center rounded-full bg-black text-[10px] font-bold text-white md:grid">{(companyName || 'Global Studio Media').split(/\s+/).slice(0, 3).map(word => word[0]).join('').toUpperCase()}</Link>}<button onClick={logout} className="hidden min-h-11 shrink-0 px-1 text-xs text-slate-600 max-[767px]:block">Sign out</button></div>
         </div>
         {superAdmin && <label className="mt-2 hidden text-xs font-bold text-slate-600 max-[850px]:block">Viewing media company
           <select className="field mt-1" value={selectedCompanyId} disabled={switching || !companies.length} onChange={event => void switchCompany(event.target.value)}>
