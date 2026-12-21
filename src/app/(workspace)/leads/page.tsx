@@ -4,7 +4,7 @@ import { useEffect, useId, useState, type FormEvent } from 'react';
 import { ArrowDown, ArrowUp, CalendarDays, ChevronDown, CircleCheck, Filter, Layers, MoreHorizontal, Plus, Search, Trash2, Users } from 'lucide-react';
 import { Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import Modal from '@/components/modal';
-import { API_BASE, PRODUCTION_API_BASE, api } from '@/lib/api';
+import { api } from '@/lib/api';
 import styles from './leads.module.css';
 
 const statuses = ['New', 'Qualified', 'In Progress', 'Converted', 'Lost'] as const;
@@ -176,9 +176,9 @@ export default function LeadsPage() {
     setEditing(undefined);
   }
 
-  const submissionPath = inbox?.formToken ? '/public/leads/' + inbox.formToken : '';
-  const productionEndpoint = submissionPath ? PRODUCTION_API_BASE + submissionPath : '';
-  const localEndpoint = submissionPath && API_BASE !== PRODUCTION_API_BASE ? API_BASE + submissionPath : '';
+  const productionEndpoint = inbox?.formToken
+    ? 'https://content-calendar-frontend-six.vercel.app/api/public/leads/' + encodeURIComponent(inbox.formToken)
+    : '';
   return (
     <div className={styles.page}>
       <header className={styles.intro}>
@@ -307,10 +307,6 @@ export default function LeadsPage() {
                 catch { setSetupMessage('Select and copy the production URL from the field.'); }
               }}>Copy production URL</button>
             </div>
-            {localEndpoint && <div>
-              <label htmlFor="local-lead-url">Local testing URL</label>
-              <input id="local-lead-url" className="field" readOnly value={localEndpoint} onFocus={event => event.currentTarget.select()} />
-            </div>}
           </> : <button className={styles.control} disabled={busy} onClick={async () => {
             setBusy(true);
             setSetupMessage('');

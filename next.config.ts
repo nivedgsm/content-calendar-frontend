@@ -35,7 +35,11 @@ export default function config(phase: string): NextConfig {
           destination: apiBase + path,
         }))
         : [];
-      return [...reads, ...auth];
+      const leadIntake = {
+        source: '/api/public/leads/:token',
+        destination: apiBase + '/public/leads/:token',
+      };
+      return [...reads, ...auth, leadIntake];
     },
   };
   return process.env.NEXT_PUBLIC_BOTID_ENABLED === '1' ? withBotId(nextConfig) : nextConfig;
