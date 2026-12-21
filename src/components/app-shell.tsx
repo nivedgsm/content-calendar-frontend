@@ -3,7 +3,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { BarChart3, CalendarDays, ClipboardList, FileText, LayoutDashboard, LogOut, Settings, UserRound, Users, Video, type LucideIcon } from 'lucide-react';
+import { BarChart3, CalendarDays, ClipboardList, FileText, LayoutDashboard, LogOut, Mail, Settings, UserRound, Users, Video, type LucideIcon } from 'lucide-react';
 import NotificationsBell from '@/components/notifications-bell';
 import LoadingSkeleton, { SkeletonBlock } from '@/components/loading-skeleton';
 import { API_BASE, api } from '@/lib/api';
@@ -13,7 +13,7 @@ type NavItem = readonly [string, string, LucideIcon];
 const adminSections: readonly { title: string; links: readonly NavItem[] }[] = [
   { title: 'Workspace', links: [['/dashboard', 'Overview', LayoutDashboard], ['/tasks', 'Tasks', ClipboardList], ['/work-logs', 'Work logs', FileText]] },
   { title: 'Calendars', links: [['/calendar', 'Content calendar', CalendarDays], ['/shoots', 'Shoot calendar', Video]] },
-  { title: 'People', links: [['/employees', 'Employees', Users], ['/clients', 'Clients', Users]] },
+  { title: 'People', links: [['/employees', 'Employees', Users], ['/clients', 'Clients', Users], ['/leads', 'Leads', Mail]] },
   { title: 'Tools', links: [['/marketing-performance', 'Ad performance', BarChart3], ['/invoices', 'Invoice generator', FileText]] },
 ] as const;
 const adminLinks = adminSections.flatMap(section => section.links);
@@ -38,7 +38,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [authChecked, setAuthChecked] = useState(false);
   const waitingForShootAccess = role === 'TEAM_MEMBER' && path === '/shoots' && staffDepartment === undefined;
   const restrictedPage = role === 'CLIENT'
-    ? ['/clients', '/settings', '/invoices', '/tasks', '/task-calendar', '/employees', '/work-logs'].includes(path)
+    ? ['/clients', '/leads', '/settings', '/invoices', '/tasks', '/task-calendar', '/employees', '/work-logs'].includes(path)
     : role === 'TEAM_MEMBER'
       ? !['/dashboard', '/tasks', '/task-calendar', '/work-logs', '/profile'].includes(path) && !(path === '/shoots' && (staffDepartment === undefined || staffDepartment === 'PRODUCTION'))
       : false;

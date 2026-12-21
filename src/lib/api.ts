@@ -6,9 +6,19 @@ const configuredHost = configuredUrl ? (() => {
   catch { return ''; }
 })() : '';
 const configuredIsLocal = ['localhost', '127.0.0.1', '[::1]'].includes(configuredHost);
-const defaultUrl = localFrontend ? 'http://localhost:4000' : 'https://content-calendar-backend.vercel.app';
-const base = (configuredUrl && (!configuredIsLocal || localFrontend) ? configuredUrl : defaultUrl).replace(/\/$/, '');
-export const API_BASE = base.endsWith('/api') ? base : base + '/api';
+const productionUrl = configuredUrl && configuredHost && !configuredIsLocal
+  ? configuredUrl
+  : 'https://content-calendar-backend.vercel.app';
+
+function apiBase(url: string) {
+  const base = url.replace(/\/+$/, '');
+  return base.endsWith('/api') ? base : base + '/api';
+}
+
+export const PRODUCTION_API_BASE = apiBase(productionUrl);
+export const API_BASE = localFrontend
+  ? apiBase(configuredUrl && configuredHost ? configuredUrl : 'http://localhost:4000')
+  : PRODUCTION_API_BASE;
 
 export function token() {
   if (typeof window === 'undefined') return '';
