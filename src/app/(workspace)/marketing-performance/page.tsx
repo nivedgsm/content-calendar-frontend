@@ -59,6 +59,8 @@ const blank = (clientId = '') => ({
 });
 
 const MAX_IMAGES_PER_SAVE = 10;
+const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+const IMAGE_SIZE_ERROR = 'Creative images must be 4 MB or smaller.';
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 const emptyActivities: MarketingActivity[] = [];
 
@@ -270,6 +272,10 @@ export default function MarketingPerformance() {
       setError('Choose up to 10 new images per save.');
       return;
     }
+    if (files.some(file => file.size > MAX_IMAGE_BYTES)) {
+      setError(IMAGE_SIZE_ERROR);
+      return;
+    }
     if (files.some(file => !IMAGE_TYPES.includes(file.type) || file.size === 0)) {
       setError('Choose non-empty JPEG, PNG, WebP or GIF images.');
       return;
@@ -281,6 +287,10 @@ export default function MarketingPerformance() {
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
+    if (pendingImages.some(({ file, uploaded }) => !uploaded && file.size > MAX_IMAGE_BYTES)) {
+      setError(IMAGE_SIZE_ERROR);
+      return;
+    }
     if (pendingImages.length > MAX_IMAGES_PER_SAVE) {
       setError('Keep up to 10 images for this copy.');
       return;
@@ -588,7 +598,7 @@ export default function MarketingPerformance() {
         </div>
         <label className="block"><span className="label">Location (optional)</span><input className="field" maxLength={160} value={form.location} onChange={event => setForm({ ...form, location: event.target.value })}/></label>
         <label className="block"><span className="label">Total result</span><textarea className="field min-h-20" value={form.totalResult} onChange={event => setForm({ ...form, totalResult: event.target.value })} maxLength={2000}/></label>
-        <label className="block"><span className="label">Creative images (up to 10 per save)</span><input className="field" type="file" multiple accept={IMAGE_TYPES.join(',')} onChange={selectImages} disabled={busy}/></label>
+        <label className="block"><span className="label">Creative images (up to 10 per save, 4 MB each)</span><input className="field" type="file" multiple accept={IMAGE_TYPES.join(',')} onChange={selectImages} disabled={busy}/></label>
         {editing && <div className="flex flex-wrap gap-2">
           {marketingImageUrls(editing).map((url, index) => {
             const imageId = editing.images?.find(image => image.imageUrl === url)?.id ?? 'legacy';

@@ -36,6 +36,21 @@ export function marketingImageUrls(item: MarketingActivity) {
   ])];
 }
 
+export function marketingImageThumbnail(url: string | undefined): string | undefined {
+  if (!url) return undefined;
+  let asset: URL;
+  try { asset = new URL(url); }
+  catch { return undefined; }
+  if (asset.origin !== 'https://res.cloudinary.com') return undefined;
+
+  const original = /^\/(\w[\w-]*)\/image\/upload\/(v\d+\/.+)$/.exec(asset.pathname);
+  if (!original) return undefined;
+
+  const [, cloudName, assetPath] = original;
+  asset.pathname = '/' + cloudName + '/image/upload/c_limit,h_112,w_112/f_jpg,pg_1,q_auto/' + assetPath;
+  return asset.href;
+}
+
 export const marketingCurrency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 });
 const count = new Intl.NumberFormat('en-IN');
 

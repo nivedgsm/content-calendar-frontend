@@ -5,7 +5,7 @@ import LoadingSkeleton, { SkeletonRows } from '@/components/loading-skeleton';
 
 import { useEffect, useState } from 'react';
 import { fmtDate, readSnapshot, refreshSnapshot } from '@/lib/api';
-import { adSpendGstNotice, formatMarketingMetrics, marketingImageUrls, type MarketingActivity } from '@/lib/marketing-performance';
+import { adSpendGstNotice, formatMarketingMetrics, marketingImageThumbnail, marketingImageUrls, type MarketingActivity } from '@/lib/marketing-performance';
 import { Users, CalendarDays, Video, ArrowUpRight, Plus, BarChart3, IndianRupee, ClipboardList, FileText } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
@@ -357,10 +357,12 @@ export default function Dashboard() {
               <div role="alert" className="px-5 pb-6 text-sm text-red-600">{marketingError}</div>
             ) : !recentMarketing ? (
               <SkeletonRows label="Loading ad performance" />
-            ) : recentMarketing.length ? recentMarketing.map(item => (
+            ) : recentMarketing.length ? recentMarketing.map(item => {
+              const thumbnail = marketingImageThumbnail(marketingImageUrls(item)[0]);
+              return (
               <div key={item.id} className="px-5 py-4 border-t border-slate-100 flex flex-wrap items-center gap-4">
-                {marketingImageUrls(item)[0] ? (
-                  <img src={marketingImageUrls(item)[0]} alt="" loading="lazy" decoding="async" className="w-14 h-14 rounded-xl object-cover bg-slate-100" />
+                {thumbnail ? (
+                  <img src={thumbnail} alt="" loading="lazy" decoding="async" className="w-14 h-14 rounded-xl object-cover bg-slate-100" />
                 ) : (
                   <div className="w-14 h-14 rounded-xl bg-slate-100 grid place-items-center text-xs text-slate-400">Ad</div>
                 )}
@@ -383,7 +385,8 @@ export default function Dashboard() {
                   ))}
                 </dl>
               </div>
-            )) : (
+              );
+            }) : (
               <div className="px-5 pb-6 text-sm text-slate-400">
                 No ad performance updates have been shared yet.
               </div>
