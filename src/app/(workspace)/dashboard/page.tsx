@@ -7,10 +7,11 @@ import { useEffect, useState } from 'react';
 import { fmtDate, readSnapshot, refreshSnapshot } from '@/lib/api';
 import { adSpendGstNotice, formatMarketingMetrics, marketingImageUrls, type MarketingActivity } from '@/lib/marketing-performance';
 import { Users, CalendarDays, Video, ArrowUpRight, Plus, BarChart3, IndianRupee, ClipboardList, FileText } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import StaffOverview from '@/components/staff-overview';
 import { compareTaskDeadlines, priorities, statuses, taskDateTime, type StaffTask } from '@/lib/staff-tasks';
-import { TaskForm } from '../tasks/task-forms';
+const TaskForm = dynamic(() => import('../tasks/task-forms').then(module => module.TaskForm));
 
 type RecentWorkLog = { id: string; workDate: string; summary: string; user: { name: string }; task: { title: string } | null };
 type MarketingSummary = { activeCampaigns: number; spendRupees: string | number };
@@ -136,7 +137,7 @@ export default function Dashboard() {
           {user.role === 'ADMIN' && <button type="button" className="btn btn-light" onClick={() => setNewTaskOpen(true)}>
             <Plus size={16} /> New task
           </button>}
-          <Link href="/calendar" className="btn btn-primary">
+          <Link prefetch={false} href="/calendar" className="btn btn-primary">
             {clientView ? (
               <>
                 <CalendarDays size={16} />
@@ -156,27 +157,27 @@ export default function Dashboard() {
           {staffError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{staffError}</p>}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {([['Open tasks', openTasks.length, '/tasks'], ['Overdue tasks', overdueTasks.length, '/tasks'], ['In review', reviewTasks.length, '/tasks'], ['Work log entries', workLogs?.length ?? 0, '/work-logs']] as const).map(([label, count, href]) =>
-              <Link key={label} href={href} className="panel stat-card transition-colors hover:bg-slate-50">
+              <Link prefetch={false} key={label} href={href} className="panel stat-card transition-colors hover:bg-slate-50">
                 <div className="text-xs font-bold text-slate-500">{label}</div>
                 <div className="mt-4 text-3xl font-extrabold">{(href === '/work-logs' ? workLogs : staffTasks) ? count : '—'}</div>
               </Link>)}
           </div>
           <div className="grid gap-5 xl:grid-cols-2">
             <section className="panel overflow-hidden">
-              <div className="flex items-center justify-between gap-3 border-b border-slate-100 p-5"><h2 className="flex items-center gap-2 text-lg font-extrabold"><ClipboardList size={19} className="text-brand"/> Upcoming staff tasks</h2><Link href="/tasks" className="text-sm font-bold text-brand">All tasks</Link></div>
+              <div className="flex items-center justify-between gap-3 border-b border-slate-100 p-5"><h2 className="flex items-center gap-2 text-lg font-extrabold"><ClipboardList size={19} className="text-brand"/> Upcoming staff tasks</h2><Link prefetch={false} href="/tasks" className="text-sm font-bold text-brand">All tasks</Link></div>
               {!staffTasks ? staffError ? <p className="p-5 text-sm text-slate-500">Team activity unavailable.</p> : <SkeletonRows label="Loading tasks" /> : !dueTasks.length ? <p className="p-5 text-sm text-slate-500">No open tasks.</p> : dueTasks.map(task =>
-                <Link key={task.id} href={`/tasks?task=${encodeURIComponent(task.id)}`} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3 hover:bg-slate-50">
+                <Link prefetch={false} key={task.id} href={`/tasks?task=${encodeURIComponent(task.id)}`} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3 hover:bg-slate-50">
                   <span className="min-w-0"><span className="block truncate text-sm font-bold">{task.title}</span><span className="text-xs text-slate-600">{task.assignee?.name ?? 'Unassigned'} · {task.priority ? priorities[task.priority] : 'No priority'} · {statuses[task.status]}</span></span>
                   {task.deadline ? <time className="text-xs font-semibold text-slate-600" dateTime={task.deadline}>{taskDateTime.format(new Date(task.deadline))}</time> : <span>No deadline</span>}
                 </Link>)}
             </section>
             <section className="panel overflow-hidden">
-              <div className="flex items-center justify-between gap-3 border-b border-slate-100 p-5"><h2 className="flex items-center gap-2 text-lg font-extrabold"><FileText size={19} className="text-brand"/> Recent work logs</h2><Link href="/work-logs" className="text-sm font-bold text-brand">All logs</Link></div>
+              <div className="flex items-center justify-between gap-3 border-b border-slate-100 p-5"><h2 className="flex items-center gap-2 text-lg font-extrabold"><FileText size={19} className="text-brand"/> Recent work logs</h2><Link prefetch={false} href="/work-logs" className="text-sm font-bold text-brand">All logs</Link></div>
               {!workLogs ? staffError ? <p className="p-5 text-sm text-slate-500">Team activity unavailable.</p> : <SkeletonRows label="Loading work logs" /> : !workLogs.length ? <p className="p-5 text-sm text-slate-500">No work logs yet.</p> : workLogs.slice(0, 5).map(log =>
                 <div key={log.id} className="border-b border-slate-100 px-5 py-3"><div className="flex flex-wrap justify-between gap-2 text-sm"><span className="font-bold">{log.user.name}</span><time className="text-xs text-slate-600" dateTime={log.workDate}>{fmtDate(log.workDate)}</time></div><p className="mt-1 line-clamp-2 text-xs text-slate-600">{log.summary}</p></div>)}
             </section>
           </div>
-          <div className="flex flex-wrap gap-2"><Link href="/employees" className="btn btn-light">Employees</Link><Link href="/shoots" className="btn btn-light">Shoot calendar</Link><Link href="/marketing-performance" className="btn btn-light">Ad performance</Link><Link href="/invoices" className="btn btn-light">Invoice generator</Link></div>
+          <div className="flex flex-wrap gap-2"><Link prefetch={false} href="/employees" className="btn btn-light">Employees</Link><Link prefetch={false} href="/shoots" className="btn btn-light">Shoot calendar</Link><Link prefetch={false} href="/marketing-performance" className="btn btn-light">Ad performance</Link><Link prefetch={false} href="/invoices" className="btn btn-light">Invoice generator</Link></div>
         </div>}
 
         {summaryError && <p role="alert" className="mb-4 text-sm text-red-600">{summaryError}</p>}
@@ -230,7 +231,7 @@ export default function Dashboard() {
                 </p>
               </div>
 
-              <Link href="/calendar" className="text-xs text-brand font-bold">
+              <Link prefetch={false} href="/calendar" className="text-xs text-brand font-bold">
                 View calendar <ArrowUpRight className="inline" size={14} />
               </Link>
             </div>
@@ -327,7 +328,7 @@ export default function Dashboard() {
                   Use client calendars and content workflows to keep every deliverable moving.
                 </p>
 
-                <Link
+                <Link prefetch={false}
                   href="/clients"
                   className="text-xs font-bold text-brand mt-3 inline-block"
                 >
@@ -346,7 +347,7 @@ export default function Dashboard() {
                 <h2 className="font-extrabold text-lg">Recent ad performance updates</h2>
                 <p className="text-xs text-slate-500 mt-1">Campaign activity</p>
               </div>
-              <Link href="/marketing-performance" className="text-xs text-brand font-bold">
+              <Link prefetch={false} href="/marketing-performance" className="text-xs text-brand font-bold">
                 View ad calendar <ArrowUpRight className="inline" size={14} />
               </Link>
             </div>
@@ -359,7 +360,7 @@ export default function Dashboard() {
             ) : recentMarketing.length ? recentMarketing.map(item => (
               <div key={item.id} className="px-5 py-4 border-t border-slate-100 flex flex-wrap items-center gap-4">
                 {marketingImageUrls(item)[0] ? (
-                  <img src={marketingImageUrls(item)[0]} alt="" className="w-14 h-14 rounded-xl object-cover bg-slate-100" />
+                  <img src={marketingImageUrls(item)[0]} alt="" loading="lazy" decoding="async" className="w-14 h-14 rounded-xl object-cover bg-slate-100" />
                 ) : (
                   <div className="w-14 h-14 rounded-xl bg-slate-100 grid place-items-center text-xs text-slate-400">Ad</div>
                 )}
