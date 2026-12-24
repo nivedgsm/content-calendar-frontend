@@ -157,8 +157,8 @@ export default function InvoicesPage() {
                     <div>
                       <div>GLOBAL STUDIO MEDIA</div>
                       <div>Union Bank of India</div>
-                      <div>Company: 336301010211478</div>
-                      <div>Union: UBIN0533637</div>
+                      <div>Account Number: 336301010211478</div>
+                      <div>IFSC: UBIN0533637</div>
                     </div>
                   </div>
                   <div className={styles.note}><b>Note:</b> Thank you for choosing us!</div>
